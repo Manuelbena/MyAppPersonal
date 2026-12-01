@@ -31,6 +31,7 @@ import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.Info
@@ -78,6 +79,8 @@ fun SettingsScreen(
     onOpenLegal: (LegalDocumentId) -> Unit,
     // "Ver la guía de inicio" (Acerca de)
     onOpenOnboarding: () -> Unit = {},
+    // "Resumen del correo": pantalla propia, con el aviso de privacidad antes de activarlo
+    onOpenMailDigest: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -143,6 +146,7 @@ fun SettingsScreen(
             onLogoutDismiss = viewModel::dismissLogout,
             onOpenLegal = onOpenLegal,
             onOpenOnboarding = onOpenOnboarding,
+            onOpenMailDigest = onOpenMailDigest,
             onExportCsv = { csvLauncher.launch("syncro-movimientos-$today.csv") },
             onBackup = { backupLauncher.launch("syncro-copia-$today.json") },
             // Algunos gestores de archivos no reconocen .json y lo marcan como binario o texto
@@ -200,6 +204,7 @@ fun SettingsContent(
     onLogoutDismiss: () -> Unit,
     onOpenLegal: (LegalDocumentId) -> Unit,
     onOpenOnboarding: () -> Unit = {},
+    onOpenMailDigest: () -> Unit = {},
     onExportCsv: () -> Unit = {},
     onBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
@@ -266,6 +271,8 @@ fun SettingsContent(
                             CategoryRow(SettingsPage.NOTIFICATIONS, if (notificationsAllowed) "Activadas" else "Desactivadas") { page = it }
                             SettingsDivider()
                             CategoryRow(SettingsPage.DIGEST, digestSummary(digest)) { page = it }
+                            SettingsDivider()
+                            CategoryRow(SettingsPage.MAIL, "Lo importante de tu correo, cada mañana") { onOpenMailDigest() }
                             SettingsDivider()
                             CategoryRow(SettingsPage.HOME, homeSummary(state.settings.home, assistant)) { page = it }
                             SettingsDivider()
@@ -357,6 +364,20 @@ fun SettingsContent(
                         )
                         SettingsDivider()
                         SwitchRow(
+                            title = "Tareas atrasadas",
+                            subtitle = "Las de días anteriores sin hacer, para pasarlas a hoy de un toque",
+                            checked = home.showOverdue,
+                            onCheckedChange = { on -> onHomeChange { it.copy(showOverdue = on) } }
+                        )
+                        SettingsDivider()
+                        SwitchRow(
+                            title = "Entrenos",
+                            subtitle = "Los de esta semana y las semanas seguidas entrenando (eventos de Deporte)",
+                            checked = home.showWorkouts,
+                            onCheckedChange = { on -> onHomeChange { it.copy(showWorkouts = on) } }
+                        )
+                        SettingsDivider()
+                        SwitchRow(
                             title = "Racha",
                             subtitle = "Los días seguidos con todas tus tareas hechas",
                             checked = home.showStreak,
@@ -405,6 +426,13 @@ fun SettingsContent(
                             subtitle = "Te avisa si se te pisan eventos o si un día vas muy cargado",
                             checked = assistant.dayLoadEnabled,
                             onCheckedChange = { on -> onAssistantChange { it.copy(dayLoadEnabled = on) } }
+                        )
+                        SettingsDivider()
+                        SwitchRow(
+                            title = "Entrenos",
+                            subtitle = "Cuenta tus entrenos de la semana y te anima si llevas días sin moverte",
+                            checked = assistant.workoutsEnabled,
+                            onCheckedChange = { on -> onAssistantChange { it.copy(workoutsEnabled = on) } }
                         )
                         SettingsDivider()
                         SettingsRow(
@@ -485,6 +513,9 @@ fun SettingsContent(
                         }
                     }
 
+                    // Tiene pantalla propia (MailDigestScreen); nunca se abre aquí
+                    SettingsPage.MAIL -> Unit
+
                     SettingsPage.ABOUT -> SettingsCard {
                         SettingsRow(title = "Versión", trailing = {
                             Text(appVersion, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -537,6 +568,8 @@ enum class SettingsPage(val title: String, val icon: ImageVector) {
     ACCOUNT("Cuenta", Icons.Outlined.AccountCircle),
     NOTIFICATIONS("Notificaciones", Icons.Outlined.Notifications),
     DIGEST("Resumen del día", Icons.Outlined.WbSunny),
+    /** No es un apartado de aquí: abre la pantalla del resumen del correo (con su aviso de privacidad). */
+    MAIL("Resumen del correo", Icons.Outlined.Email),
     HOME("Inicio", Icons.Outlined.Home),
     ASSISTANT("Asistente", Icons.Outlined.AutoAwesome),
     DATA("Tus datos", Icons.Outlined.Backup),
@@ -555,6 +588,7 @@ private fun assistantSummary(assistant: AssistantSettings): String = listOfNotNu
     "Pendientes".takeIf { assistant.leftoversEnabled },
     "Presupuestos".takeIf { assistant.budgetAlertsEnabled },
     "Solapes".takeIf { assistant.dayLoadEnabled },
+    "Entrenos".takeIf { assistant.workoutsEnabled },
     assistant.paydayDay?.let { "Nómina día $it" }
 ).joinToString(" · ").ifEmpty { "Sin preguntas" }
 
@@ -562,6 +596,8 @@ private fun homeSummary(home: HomeSettings, assistant: AssistantSettings): Strin
     "Lo próximo".takeIf { home.showNextUp },
     "Frase".takeIf { assistant.dailyQuoteEnabled },
     "Ahorros".takeIf { assistant.homeSavingsEnabled },
+    "Atrasadas".takeIf { home.showOverdue },
+    "Entrenos".takeIf { home.showWorkouts },
     "Racha".takeIf { home.showStreak },
     "Huecos".takeIf { home.showFreeGaps },
     "Notas".takeIf { home.showNotes }

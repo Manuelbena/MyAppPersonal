@@ -14,6 +14,10 @@ import com.syncro.domain.usecase.GetBudgetsUseCase
 import com.syncro.domain.usecase.SaveBudgetUseCase
 import com.syncro.domain.usecase.GetMonthMovementsUseCase
 import com.syncro.domain.usecase.SaveMovementUseCase
+import com.syncro.domain.usecase.ObserveSavingsTargetsUseCase
+import com.syncro.domain.usecase.SaveSavingsTargetUseCase
+import com.syncro.domain.usecase.DeleteSavingsTargetUseCase
+import com.syncro.testutil.FakeSavingsTargetRepository
 import com.syncro.testutil.FakeBudgetRepository
 import com.syncro.testutil.FakeMovementRepository
 import com.syncro.testutil.FakeSettingsRepository
@@ -53,6 +57,7 @@ class SavingsViewModelTest {
     private val budgets = FakeBudgetRepository()
     private val settings = FakeSettingsRepository()
     private val accounts = FakeSavingsAccountRepository(repository, budgets)
+    private val targets = FakeSavingsTargetRepository()
 
     private fun createViewModel() = SavingsViewModel(
         getMonthMovementsUseCase = GetMonthMovementsUseCase(repository, settings),
@@ -65,6 +70,9 @@ class SavingsViewModelTest {
         selectAccountUseCase = SelectSavingsAccountUseCase(accounts),
         saveAccountUseCase = SaveSavingsAccountUseCase(accounts),
         deleteAccountUseCase = DeleteSavingsAccountUseCase(accounts),
+        observeTargetsUseCase = ObserveSavingsTargetsUseCase(targets, repository, clock),
+        saveTargetUseCase = SaveSavingsTargetUseCase(targets),
+        deleteTargetUseCase = DeleteSavingsTargetUseCase(targets, repository),
         clock = clock
     )
 

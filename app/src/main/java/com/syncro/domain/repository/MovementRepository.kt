@@ -16,4 +16,8 @@ interface MovementRepository {
     suspend fun getAllMovements(): List<Movement>
     suspend fun insertMovement(movement: Movement)
     suspend fun deleteMovement(id: String)
+    /** Lo apartado para objetivos de ahorro (con [Movement.targetId]), de todas las cuentas y fechas. */
+    fun observeTargetContributions(): Flow<List<Movement>>
+    /** Quita el objetivo de lo apartado para él (al borrar el objetivo): sigue siendo ahorro. */
+    suspend fun clearTarget(targetId: String)
 }

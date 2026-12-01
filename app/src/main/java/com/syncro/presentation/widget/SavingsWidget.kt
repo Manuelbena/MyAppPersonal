@@ -125,6 +125,14 @@ fun SavingsWidgetContent(savings: HomeSavings) {
                 style = TextStyle(fontSize = 12.sp, color = GlanceTheme.colors.onSurfaceVariant),
                 maxLines = 1
             )
+            // Lo apartado a un fondo o la hucha: ya no está en la cuenta, pero no es gasto
+            if (savings.savedCents > 0) {
+                Text(
+                    "🐷 Ahorrado ${formatEuros(savings.savedCents)}",
+                    style = TextStyle(fontSize = 12.sp, color = ColorProvider(Emerald500)),
+                    maxLines = 1
+                )
+            }
             // El presupuesto más apurado; los demás se ven en la app
             savings.tightBudgets.firstOrNull()?.let { status ->
                 Text(

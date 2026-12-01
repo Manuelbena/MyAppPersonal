@@ -2,6 +2,7 @@ package com.syncro.domain.usecase
 
 import com.syncro.domain.model.Budget
 import com.syncro.domain.model.InvalidBudgetException
+import com.syncro.domain.model.isSaving
 import com.syncro.domain.model.MAIN_ACCOUNT_ID
 import com.syncro.domain.model.MAX_AMOUNT_CENTS
 import com.syncro.domain.model.MovementCategory
@@ -28,6 +29,10 @@ class SaveBudgetUseCase @Inject constructor(
     suspend operator fun invoke(category: MovementCategory, limitCents: Long, accountId: String = MAIN_ACCOUNT_ID): Result<Unit> {
         if (category.type != MovementType.EXPENSE) {
             return Result.failure(InvalidBudgetException("Los presupuestos son para gastos"))
+        }
+        // Lo que se aparta para ahorrar no es gasto: ponerle un límite sería pedir ahorrar menos
+        if (category.isSaving) {
+            return Result.failure(InvalidBudgetException("El ahorro no lleva presupuesto: cuanto más, mejor"))
         }
         if (limitCents !in 1..MAX_AMOUNT_CENTS) {
             return Result.failure(InvalidBudgetException("Introduce un límite mayor que 0"))

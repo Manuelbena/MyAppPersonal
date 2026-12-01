@@ -10,6 +10,7 @@ import com.syncro.domain.repository.BudgetRepository
 import com.syncro.domain.repository.MovementRepository
 import com.syncro.domain.repository.NoteRepository
 import com.syncro.domain.repository.SavingsAccountRepository
+import com.syncro.domain.repository.SavingsTargetRepository
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -24,12 +25,13 @@ class ExportMovementsCsvUseCase @Inject constructor(
     }
 }
 
-/** El texto de una copia con lo que solo existe en el móvil: notas, cuentas, movimientos y presupuestos. */
+/** El texto de una copia con lo que solo existe en el móvil: notas, cuentas, movimientos, presupuestos y objetivos de ahorro. */
 class CreateBackupUseCase @Inject constructor(
     private val notes: NoteRepository,
     private val movements: MovementRepository,
     private val budgets: BudgetRepository,
     private val accounts: SavingsAccountRepository,
+    private val targets: SavingsTargetRepository,
     private val codec: BackupCodec
 ) {
     suspend operator fun invoke(): String = codec.encode(
@@ -37,7 +39,8 @@ class CreateBackupUseCase @Inject constructor(
             notes = notes.getAllNotes().first(),
             movements = movements.getAllMovements(),
             budgets = budgets.observeBudgets().first(),
-            accounts = accounts.observeAccounts().first().all
+            accounts = accounts.observeAccounts().first().all,
+            targets = targets.getAllTargets()
         )
     )
 }
@@ -47,6 +50,7 @@ class RestoreBackupUseCase @Inject constructor(
     private val movements: MovementRepository,
     private val budgets: BudgetRepository,
     private val accounts: SavingsAccountRepository,
+    private val targets: SavingsTargetRepository,
     private val codec: BackupCodec
 ) {
     /**
@@ -65,8 +69,16 @@ class RestoreBackupUseCase @Inject constructor(
         val known = accounts.observeAccounts().first().all.map { it.id }.toSet()
         fun accountOf(id: String) = id.takeIf { it in known } ?: MAIN_ACCOUNT_ID
 
+        content.targets.forEach { targets.saveTarget(it) }
+        val knownTargets = targets.getAllTargets().map { it.id }.toSet()
+
         content.notes.forEach { notes.insertNote(it) }
-        content.movements.forEach { movements.insertMovement(it.copy(accountId = accountOf(it.accountId))) }
+        // Lo apartado para un objetivo que no está en la copia ni en el móvil queda como ahorro sin objetivo
+        content.movements.forEach { movement ->
+            movements.insertMovement(
+                movement.copy(accountId = accountOf(movement.accountId), targetId = movement.targetId?.takeIf { it in knownTargets })
+            )
+        }
         content.budgets.forEach { budgets.saveBudget(it.copy(accountId = accountOf(it.accountId))) }
         return Result.success(RestoreSummary(content.notes.size, content.movements.size, content.budgets.size))
     }

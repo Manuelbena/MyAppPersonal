@@ -52,6 +52,11 @@ import com.syncro.domain.model.freeGapsBefore
 import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 import com.syncro.presentation.navigation.AppScreen
+import com.syncro.presentation.maildigest.MailDigestViewModel
+import com.syncro.presentation.maildigest.MailDigestUiState
+import com.syncro.maildigest.domain.model.MailDigestStatus
+import com.syncro.maildigest.domain.model.MailItem
+import android.widget.Toast
 import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalDate
 
@@ -63,10 +68,24 @@ fun HomeScreen(
     onQuickTaskOpened: () -> Unit = {},
     onNavigateToNotes: () -> Unit = {},
     onNavigateToSavings: () -> Unit = {},
-    viewModel: HomeViewModel = hiltViewModel()
+    // La tarjeta del correo sin acceso a notificaciones lleva a la pantalla del resumen del correo
+    onOpenMailDigest: () -> Unit = {},
+    viewModel: HomeViewModel = hiltViewModel(),
+    // El resumen del correo tiene su propio ViewModel (otro módulo, otra fuente de datos)
+    mailViewModel: MailDigestViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    
+    val mailState by mailViewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    // El acceso a notificaciones se quita en los ajustes del sistema: se vuelve a mirar al volver
+    LifecycleResumeEffect(Unit) {
+        mailViewModel.refreshAccess()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(mailViewModel.messages) {
+        mailViewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+
     HomeScreenContent(
         uiState = uiState,
         effectFlow = viewModel.effect,
@@ -94,7 +113,12 @@ fun HomeScreen(
         onDeleteEventAndFollowing = viewModel::deleteEventAndFollowing,
         onDeleteTask = viewModel::deleteTask,
         onDeleteTaskAndFollowing = viewModel::deleteTaskAndFollowing,
-        onSaveEventExpense = viewModel::saveEventExpense
+        onSaveEventExpense = viewModel::saveEventExpense,
+        onMoveOverdueToToday = viewModel::moveOverdueToToday,
+        onAddTaskInline = viewModel::addTaskInline,
+        mail = mailState,
+        onOpenMail = mailViewModel::open,
+        onFixMailAccess = onOpenMailDigest
     )
 }
 
@@ -127,7 +151,14 @@ fun HomeScreenContent(
     onDeleteEventAndFollowing: (String) -> Unit,
     onDeleteTask: (String) -> Unit,
     onDeleteTaskAndFollowing: (String) -> Unit,
-    onSaveEventExpense: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean) -> Unit = { _, _, _, _, _ -> }
+    onSaveEventExpense: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean) -> Unit = { _, _, _, _, _ -> },
+    // Resumen del correo (solo mirando hoy); null hasta que se sabe su estado
+    mail: MailDigestUiState? = null,
+    onOpenMail: (MailItem) -> Unit = {},
+    onFixMailAccess: () -> Unit = {},
+    // Tareas atrasadas → hoy, y la tarea rápida desde la última fila de la lista
+    onMoveOverdueToToday: () -> Unit = {},
+    onAddTaskInline: (String) -> Unit = {}
 ) {
     // La última frase mostrada: así la tarjeta no se queda vacía mientras se recoge al cerrarla
     var shownQuote by remember { mutableStateOf(uiState.quote) }
@@ -269,41 +300,55 @@ fun HomeScreenContent(
             onPreviousDay = { onDaySelected(uiState.selectedDate.minusDays(1)) },
             onNextDay = { onDaySelected(uiState.selectedDate.plusDays(1)) }
         )
+        // "De un vistazo": filas finas en vez de tarjetas, para que la agenda siga mandando
         val summaryCards: @Composable () -> Unit = {
-            // Lo próximo de hoy (evento en curso, el siguiente y las tareas); solo mirando hoy
-            if (uiState.selectedDate == today && uiState.home.showNextUp) {
-                nextUp(uiState.timelineItems, now)?.let { next ->
-                    NextUpCard(
-                        nextUp = next,
-                        now = now,
-                        onEventClick = { selectedEventIdForDetail = it.id }
-                    )
-                }
-            }
-
-            // La frase del día, si toca; al cerrarla se recoge en vez de desaparecer de golpe
+            val isToday = uiState.selectedDate == today
+            // La frase del día, en cursiva y sin tarjeta; al cerrarla se recoge en vez de desaparecer de golpe
             AnimatedVisibility(
                 visible = uiState.quote != null,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut()
             ) {
-                shownQuote?.let { DailyQuoteCard(quote = it.text, author = it.author, onClose = onHideDailyQuote) }
+                shownQuote?.let { QuoteLine(quote = it.text, author = it.author, onClose = onHideDailyQuote) }
             }
 
-            // Ahorros del mes, si se activó en Ajustes > Asistente (es del mes: solo mirando hoy)
-            if (uiState.selectedDate == today) {
-                uiState.savings?.let { HomeSavingsCard(savings = it, onOpenSavings = onNavigateToSavings) }
+            val rows = buildList<@Composable () -> Unit> {
+                // Lo que se quedó sin hacer otros días, con "Pasar a hoy" (es de hoy: solo mirando hoy)
+                if (isToday && uiState.home.showOverdue && uiState.overdueTasks.isNotEmpty()) {
+                    add {
+                        OverdueGlance(
+                            tasks = uiState.overdueTasks,
+                            today = today,
+                            onMoveToToday = onMoveOverdueToToday,
+                            onToggle = { onToggleTaskCompletion(it.id) },
+                            onClick = { selectedTaskIdForDetail = it.id }
+                        )
+                    }
+                }
+                // Lo próximo de hoy (evento en curso o el siguiente); solo mirando hoy
+                val next = if (isToday && uiState.home.showNextUp) nextUp(uiState.timelineItems, now) else null
+                if (next?.current != null || next?.next != null) {
+                    add { NextUpGlance(nextUp = next!!, now = now, onEventClick = { selectedEventIdForDetail = it.id }) }
+                }
+                // Prioridades del día (se eligen en el chat del asistente)
+                if (uiState.focusTasks.isNotEmpty()) {
+                    add {
+                        FocusGlance(
+                            tasks = uiState.focusTasks,
+                            isToday = isToday,
+                            onToggle = { onToggleTaskCompletion(it.id) },
+                            onClick = { selectedTaskIdForDetail = it.id }
+                        )
+                    }
+                }
+                // Entrenos de la semana y la racha (son de esta semana: solo mirando hoy)
+                if (isToday && uiState.home.showWorkouts) uiState.workouts?.let { workouts ->
+                    add { WorkoutGlance(workouts, today = today, onOpenEvent = { selectedEventIdForDetail = it.id }) }
+                }
+                // Ahorros del mes, si se activó en Ajustes > Asistente (es del mes: solo mirando hoy)
+                if (isToday) uiState.savings?.let { savings -> add { SavingsGlance(savings, onOpenSavings = onNavigateToSavings) } }
             }
-
-            // Prioridades del día (se eligen en el chat del asistente)
-            if (uiState.focusTasks.isNotEmpty()) {
-                FocusCard(
-                    tasks = uiState.focusTasks,
-                    isToday = uiState.selectedDate == uiState.today,
-                    onToggle = { onToggleTaskCompletion(it.id) },
-                    onClick = { selectedTaskIdForDetail = it.id }
-                )
-            }
+            GlanceList(rows)
         }
         val dayHeading: @Composable () -> Unit = {
             Text(
@@ -324,13 +369,16 @@ fun HomeScreenContent(
             }
         }
         val tasksCard: @Composable () -> Unit = {
-            if (dayTasks.isNotEmpty()) {
-                TasksCard(
+            // Un día del todo vacío ya ofrece añadir tarea o evento (EmptyStateView); si hay eventos
+            // pero ninguna tarea, se ve la lista vacía con "Añadir tarea"
+            if (!isDayEmpty) {
+                DayTasks(
                     tasks = dayTasks,
                     onToggle = { onToggleTaskCompletion(it.id) },
                     onClick = { selectedTaskIdForDetail = it.id },
                     // La racha es de hoy: mirando otro día no dice nada
-                    streak = if (uiState.selectedDate == today && uiState.home.showStreak) uiState.streak else 0
+                    streak = if (uiState.selectedDate == today && uiState.home.showStreak) uiState.streak else 0,
+                    onAddTask = onAddTaskInline
                 )
             }
         }
@@ -358,6 +406,19 @@ fun HomeScreenContent(
                     onToggleEvent = { onToggleEventCompletion(it.id) },
                     onEventClick = { selectedEventIdForDetail = it.id }
                 )
+            }
+        }
+        // El correo de las últimas 24 h, debajo del bloque de hoy (es de hoy: solo mirando hoy)
+        val mailSection: @Composable () -> Unit = {
+            val showMail = uiState.selectedDate == today && mail != null && when (mail.status) {
+                MailDigestStatus.DISABLED -> false
+                MailDigestStatus.NEEDS_ACCESS -> true
+                MailDigestStatus.READY -> mail.digest != null
+            }
+            if (showMail) {
+                val state = mail!!
+                Spacer(modifier = Modifier.height(16.dp))
+                GlanceList(listOf { MailGlance(state.status, state.digest, onOpenMail = onOpenMail, onFixAccess = onFixMailAccess) })
             }
         }
         val notesSection: @Composable () -> Unit = {
@@ -438,6 +499,7 @@ fun HomeScreenContent(
                                         )
                                         else -> eventsTimeline()
                                     }
+                                    mailSection()
                                     Spacer(modifier = Modifier.height(160.dp))
                                 }
                                 EdgeFades()
@@ -483,6 +545,7 @@ fun HomeScreenContent(
                                     tasksCard()
                                     if (dayTasks.isNotEmpty()) Spacer(modifier = Modifier.height(8.dp))
                                     eventsTimeline()
+                                    mailSection()
                                     notesSection()
                                     Spacer(modifier = Modifier.height(160.dp)) // Espacio extra para el degradado y menú
                                 }
@@ -580,7 +643,11 @@ fun HomeScreenContent(
     }
 
     selectedEventIdForDetail
-        ?.let { id -> uiState.timelineItems.firstOrNull { it is SyncroItem.Event && it.id == id } as SyncroItem.Event? }
+        // El próximo entreno puede ser de otro día: también se busca ahí
+        ?.let { id ->
+            (uiState.timelineItems.firstOrNull { it is SyncroItem.Event && it.id == id } as SyncroItem.Event?)
+                ?: uiState.workouts?.next?.takeIf { it.id == id }
+        }
         ?.let { event ->
             EventDetailSheet(
                 event = event,
@@ -610,7 +677,7 @@ fun HomeScreenContent(
             presetCategory = draft.category,
             presetNote = draft.note,
             onDismiss = { expenseDraft = null },
-            onSave = { amountCents, category, date, note, repeatsMonthly ->
+            onSave = { amountCents, category, date, note, repeatsMonthly, _ ->
                 expenseDraft = null
                 onSaveEventExpense(amountCents, category, date, note, repeatsMonthly)
             }
@@ -618,7 +685,11 @@ fun HomeScreenContent(
     }
 
     selectedTaskIdForDetail
-        ?.let { id -> uiState.timelineItems.firstOrNull { it is SyncroItem.Task && it.id == id } as SyncroItem.Task? }
+        // Las atrasadas no están en el día que se mira: también se buscan entre ellas
+        ?.let { id ->
+            (uiState.timelineItems.firstOrNull { it is SyncroItem.Task && it.id == id } as SyncroItem.Task?)
+                ?: uiState.overdueTasks.firstOrNull { it.id == id }
+        }
         ?.let { task ->
             TaskDetailSheet(
                 task = task,

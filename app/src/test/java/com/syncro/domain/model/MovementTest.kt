@@ -137,4 +137,51 @@ class MovementTest {
     }
 
     // endregion
+
+    // region Ahorro e inversión
+
+    @Test
+    fun `lo apartado a un fondo resta del balance pero cuenta como ahorro y no como gasto`() {
+        val month = monthMovements(
+            YearMonth.from(LocalDate.of(2026, 10, 1)),
+            listOf(
+                aMovement(id = "nomina", type = MovementType.INCOME, amountCents = 200_000, category = MovementCategory.SALARY, date = LocalDate.of(2026, 10, 1)),
+                aMovement(id = "super", amountCents = 50_000, category = MovementCategory.GROCERIES, date = LocalDate.of(2026, 10, 3)),
+                aMovement(id = "fondo", amountCents = 30_000, category = MovementCategory.SAVINGS, date = LocalDate.of(2026, 10, 2), note = "Fondo indexado")
+            )
+        )
+
+        assertEquals(80_000L, month.expenseCents)
+        assertEquals(50_000L, month.spendingCents)
+        assertEquals(30_000L, month.savedCents)
+        // En la cuenta quedan 1.200 €, pero se han ahorrado 1.500 € (1.200 + 300 en el fondo)
+        assertEquals(120_000L, month.balanceCents)
+        assertEquals(150_000L, month.totalSavedCents)
+        assertEquals(75, month.savingsRatePercent)
+        // El desglose de gastos no lo cuenta como gasto
+        assertEquals(listOf(MovementCategory.GROCERIES), month.totalsByCategory(MovementType.EXPENSE).map { it.category })
+        assertEquals(100, month.totalsByCategory(MovementType.EXPENSE).single().percent)
+    }
+
+    @Test
+    fun `el ahorro no es ni necesidad ni capricho y suma al objetivo del 20 por ciento`() {
+        val month = monthMovements(
+            YearMonth.of(2026, 10),
+            listOf(
+                aMovement(id = "nomina", type = MovementType.INCOME, amountCents = 100_000, category = MovementCategory.SALARY, date = LocalDate.of(2026, 10, 1)),
+                aMovement(id = "fondo", amountCents = 20_000, category = MovementCategory.SAVINGS, date = LocalDate.of(2026, 10, 2)),
+                aMovement(id = "ocio", amountCents = 80_000, category = MovementCategory.LEISURE, date = LocalDate.of(2026, 10, 3))
+            )
+        )
+
+        assertNull(MovementCategory.SAVINGS.budgetGroup)
+        val plan = month.budgetPlan(emptyList())
+        assertEquals(0L, plan.groups.single { it.group == BudgetGroup.NEEDS }.spentCents)
+        assertEquals(80_000L, plan.groups.single { it.group == BudgetGroup.WANTS }.spentCents)
+        // Balance 0 €, pero los 200 € del fondo cumplen el 20 %
+        assertEquals(20_000L, plan.savings!!.savedCents)
+        assertEquals(true, plan.savings!!.reached)
+    }
+
+    // endregion
 }

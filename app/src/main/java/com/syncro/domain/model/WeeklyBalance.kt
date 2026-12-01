@@ -12,7 +12,12 @@ import java.time.temporal.TemporalAdjusters
  */
 
 /** Las horas de la semana que acaba en [weekEnd] (domingo), por categoría, en minutos. */
-data class WeeklyBalance(val weekEnd: LocalDate, val minutesByCategory: Map<String, Long>) {
+data class WeeklyBalance(
+    val weekEnd: LocalDate,
+    val minutesByCategory: Map<String, Long>,
+    /** Entrenos hechos esa semana (eventos de Deporte completados, ver [workoutsDoneInWeek]). */
+    val workoutsDone: Int = 0
+) {
     val weekStart: LocalDate get() = weekEnd.minusDays(6)
     val totalMinutes: Long get() = minutesByCategory.values.sum()
     fun minutesOf(category: String): Long = minutesByCategory[category] ?: 0
@@ -40,7 +45,7 @@ fun weeklyBalance(events: List<SyncroItem.Event>, weekEnd: LocalDate): WeeklyBal
             }
         }
         .filterValues { it > 0 }
-    return WeeklyBalance(weekEnd, minutes).takeIf { it.totalMinutes >= MIN_WEEK_MINUTES }
+    return WeeklyBalance(weekEnd, minutes, workoutsDoneInWeek(events, weekEnd)).takeIf { it.totalMinutes >= MIN_WEEK_MINUTES }
 }
 
 /** Horas de trabajo a partir de las que se echa en falta algo de Ocio o Deporte. */

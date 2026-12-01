@@ -1,5 +1,6 @@
 package com.syncro.domain.model
 
+import com.syncro.maildigest.domain.model.MailDigest
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -40,7 +41,9 @@ data class DailyDigest(
     /** Avisar de eventos que se pisan o de un día a tope (hoy por la mañana, mañana por la noche): activado en Ajustes. */
     val warnDayLoad: Boolean = true,
     /** Hoy es día de nómina (configurado en Ajustes): el aviso de la mañana lo celebra y lleva al chat. */
-    val isPayday: Boolean = false
+    val isPayday: Boolean = false,
+    /** Resumen del correo de las últimas 24 h (solo por la mañana); null si la función está desactivada. */
+    val mail: MailDigest? = null
 )
 
 /**

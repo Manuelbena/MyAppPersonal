@@ -3,6 +3,7 @@ package com.syncro.data.repository
 import com.syncro.data.local.dao.MovementDao
 import com.syncro.data.local.entity.MovementEntity
 import com.syncro.domain.model.Movement
+import com.syncro.domain.model.isSaving
 import com.syncro.domain.model.MovementCategory
 import com.syncro.domain.model.MovementType
 import com.syncro.domain.model.SavingsPeriod
@@ -33,12 +34,19 @@ class MovementRepositoryImpl @Inject constructor(
                 date = movement.date.toEpochDay(),
                 note = movement.note,
                 repeatsMonthly = movement.repeatsMonthly,
-                accountId = movement.accountId
+                accountId = movement.accountId,
+                // El objetivo solo tiene sentido en lo apartado para ahorrar
+                targetId = movement.targetId.takeIf { movement.category.isSaving }
             )
         )
     }
 
     override suspend fun deleteMovement(id: String) = dao.deleteMovement(id)
+
+    override fun observeTargetContributions(): Flow<List<Movement>> =
+        dao.observeTargetContributions().map { entities -> entities.mapNotNull { it.toDomain() } }
+
+    override suspend fun clearTarget(targetId: String) = dao.clearTarget(targetId)
 
     /**
      * Null si el tipo no se reconoce (fila corrupta): mejor no mostrarla que sumarla mal. Una
@@ -56,7 +64,8 @@ class MovementRepositoryImpl @Inject constructor(
             date = LocalDate.ofEpochDay(date),
             note = note,
             repeatsMonthly = repeatsMonthly,
-            accountId = accountId
+            accountId = accountId,
+            targetId = targetId
         )
     }
 }

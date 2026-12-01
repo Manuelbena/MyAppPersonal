@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.syncro.domain.model.label
+import com.syncro.domain.model.emoji
 import com.syncro.domain.model.Budget
 import com.syncro.domain.model.MonthMovements
 import com.syncro.domain.model.SavingsPeriod
@@ -39,6 +40,8 @@ import com.syncro.domain.model.ArgbColor
 import com.syncro.domain.model.budgetPlan
 import com.syncro.domain.model.Movement
 import com.syncro.domain.model.MovementCategory
+import com.syncro.domain.model.SavingsTarget
+import com.syncro.domain.model.SavingsTargetProgress
 import com.syncro.domain.model.MovementOccurrence
 import com.syncro.domain.model.MovementType
 import com.syncro.presentation.components.AddFab
@@ -77,6 +80,7 @@ fun SavingsScreen(
     val period by viewModel.currentPeriod.collectAsState()
     val budgets by viewModel.budgets.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
+    val targets by viewModel.targets.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -106,7 +110,10 @@ fun SavingsScreen(
         accounts = accounts,
         onSelectAccount = viewModel::selectAccount,
         onSaveAccount = viewModel::saveAccount,
-        onDeleteAccount = viewModel::deleteAccount
+        onDeleteAccount = viewModel::deleteAccount,
+        targets = targets,
+        onSaveTarget = viewModel::saveTarget,
+        onDeleteTarget = viewModel::deleteTarget
     )
 }
 
@@ -126,7 +133,7 @@ fun SavingsContent(
     today: LocalDate,
     onPreviousMonth: () -> Unit,
     onNextMonth: () -> Unit,
-    onSave: (type: MovementType, amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean, id: String?) -> Unit,
+    onSave: (type: MovementType, amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean, id: String?, targetId: String?) -> Unit,
     onDelete: (id: String) -> Unit,
     onShare: (MovementOccurrence) -> Unit = {},
     onShareMonth: (MonthMovements) -> Unit = {},
@@ -141,7 +148,11 @@ fun SavingsContent(
     accounts: SavingsAccounts? = null,
     onSelectAccount: (String) -> Unit = {},
     onSaveAccount: (name: String, color: ArgbColor, id: String?) -> Unit = { _, _, _ -> },
-    onDeleteAccount: (String) -> Unit = {}
+    onDeleteAccount: (String) -> Unit = {},
+    // Objetivos de ahorro: la tarjeta y los que se ofrecen al apuntar "Ahorro e inversión"
+    targets: List<SavingsTargetProgress> = emptyList(),
+    onSaveTarget: (name: String, targetCents: Long, emoji: String, id: String?) -> Unit = { _, _, _, _ -> },
+    onDeleteTarget: (String) -> Unit = {}
 ) {
     var showAddSheet by remember { mutableStateOf(false) }
     var showAccounts by remember { mutableStateOf(false) }
@@ -165,6 +176,9 @@ fun SavingsContent(
     // Se guarda el id y no el movimiento para que el detalle refleje los cambios al editarlo
     var selected by remember { mutableStateOf<SelectedOccurrence?>(null) }
     var editing by remember { mutableStateOf<Movement?>(null) }
+    // El objetivo que se está creando (Nuevo) o cambiando
+    var editingTarget by remember { mutableStateOf<SavingsTarget?>(null) }
+    var creatingTarget by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -198,6 +212,9 @@ fun SavingsContent(
                                 item(key = "summary") { MonthSummaryCard(movements, onShare = { onShareMonth(movements) }) }
                                 item(key = "budgets") {
                                     BudgetsCard(plan = movements.budgetPlan(budgets), onSeeBreakdown = onOpenBudgets)
+                                }
+                                item(key = "targets") {
+                                    SavingsTargetsCard(targets, onOpen = { editingTarget = it }, onCreate = { creatingTarget = true })
                                 }
 
                                 if (movements.occurrences.isEmpty()) {
@@ -248,14 +265,15 @@ fun SavingsContent(
             type = type,
             today = today,
             presetCategory = presetCategory,
+            targets = targets.map { it.target },
             onDismiss = {
                 formType = null
                 presetCategory = null
             },
-            onSave = { amountCents, category, date, note, repeatsMonthly ->
+            onSave = { amountCents, category, date, note, repeatsMonthly, targetId ->
                 formType = null
                 presetCategory = null
-                onSave(type, amountCents, category, date, note, repeatsMonthly, null)
+                onSave(type, amountCents, category, date, note, repeatsMonthly, null, targetId)
             }
         )
     }
@@ -265,10 +283,31 @@ fun SavingsContent(
             type = movement.type,
             today = today,
             initial = movement,
+            targets = targets.map { it.target },
             onDismiss = { editing = null },
-            onSave = { amountCents, category, date, note, repeatsMonthly ->
+            onSave = { amountCents, category, date, note, repeatsMonthly, targetId ->
                 editing = null
-                onSave(movement.type, amountCents, category, date, note, repeatsMonthly, movement.id)
+                onSave(movement.type, amountCents, category, date, note, repeatsMonthly, movement.id, targetId)
+            }
+        )
+    }
+
+    if (creatingTarget || editingTarget != null) {
+        val existing = editingTarget
+        SavingsTargetSheet(
+            existing = existing,
+            onDismiss = {
+                creatingTarget = false
+                editingTarget = null
+            },
+            onSave = { name, targetCents, emoji ->
+                creatingTarget = false
+                editingTarget = null
+                onSaveTarget(name, targetCents, emoji, existing?.id)
+            },
+            onDelete = {
+                editingTarget = null
+                existing?.let { onDeleteTarget(it.id) }
             }
         )
     }
@@ -408,7 +447,17 @@ private fun MonthSummaryCard(movements: MonthMovements, onShare: (() -> Unit)? =
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 TotalTile("Ingresos", formatEuros(movements.incomeCents), Emerald500, Modifier.weight(1f))
-                TotalTile("Gastos", formatEuros(movements.expenseCents), Rose500, Modifier.weight(1f))
+                TotalTile("Gastos", formatEuros(movements.spendingCents), Rose500, Modifier.weight(1f))
+            }
+            // Lo apartado a un fondo o la hucha: sale de la cuenta, pero no es gasto, es ahorro
+            if (movements.savedCents > 0) {
+                Spacer(Modifier.height(12.dp))
+                TotalTile(
+                    "${MovementCategory.SAVINGS.emoji} ${MovementCategory.SAVINGS.label}",
+                    formatEuros(movements.savedCents),
+                    MovementCategory.SAVINGS.color,
+                    Modifier.fillMaxWidth()
+                )
             }
             movements.savingsRatePercent?.let { rate ->
                 Spacer(Modifier.height(12.dp))

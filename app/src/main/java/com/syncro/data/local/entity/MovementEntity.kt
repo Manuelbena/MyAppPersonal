@@ -19,5 +19,7 @@ data class MovementEntity(
     val note: String?,
     val repeatsMonthly: Boolean,
     // Cuenta de ahorro (accounts.id); lo anterior a las cuentas está en la principal
-    @ColumnInfo(defaultValue = "main") val accountId: String = "main"
+    @ColumnInfo(defaultValue = "main") val accountId: String = "main",
+    // Objetivo de ahorro (savings_targets.id) de una aportación de "Ahorro e inversión"; null si no tiene
+    val targetId: String? = null
 )

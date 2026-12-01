@@ -4,6 +4,7 @@ import com.syncro.domain.model.InvalidAmountException
 import com.syncro.domain.model.MAIN_ACCOUNT_ID
 import com.syncro.domain.model.MAX_AMOUNT_CENTS
 import com.syncro.domain.model.Movement
+import com.syncro.domain.model.isSaving
 import com.syncro.domain.model.MovementCategory
 import com.syncro.domain.model.MovementType
 import com.syncro.domain.model.toSentenceCase
@@ -29,7 +30,9 @@ class SaveMovementUseCase @Inject constructor(
         note: String,
         repeatsMonthly: Boolean,
         id: String? = null,
-        accountId: String = MAIN_ACCOUNT_ID
+        accountId: String = MAIN_ACCOUNT_ID,
+        // Para qué objetivo de ahorro es (solo en "Ahorro e inversión")
+        targetId: String? = null
     ): Result<Unit> {
         if (amountCents !in 1..MAX_AMOUNT_CENTS) return Result.failure(InvalidAmountException())
 
@@ -41,7 +44,8 @@ class SaveMovementUseCase @Inject constructor(
             date = date,
             note = note.toSentenceCase().ifBlank { null },
             repeatsMonthly = repeatsMonthly,
-            accountId = accountId
+            accountId = accountId,
+            targetId = targetId.takeIf { category.isSaving }
         )
         repository.insertMovement(movement)
         return Result.success(Unit)

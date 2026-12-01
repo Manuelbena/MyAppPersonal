@@ -95,8 +95,15 @@ fun NoteDetailContent(
             modifier = Modifier.padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            // El texto, escrito en una hoja de libreta
             if (note.content.isNotBlank()) {
-                DetailCard { DetailText(note.content) }
+                NotebookSheet(noteColor = noteColor, minLines = 4) {
+                    Text(
+                        note.content,
+                        style = MaterialTheme.typography.bodyLarge.onNotebookLines(),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
 
             DetailCard {

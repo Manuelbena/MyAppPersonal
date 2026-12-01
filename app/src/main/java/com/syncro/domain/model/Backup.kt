@@ -11,7 +11,9 @@ data class BackupContent(
     val movements: List<Movement>,
     val budgets: List<Budget>,
     /** Las cuentas de ahorro; vacío en las copias de antes de las cuentas (todo va a la principal). */
-    val accounts: List<SavingsAccount> = emptyList()
+    val accounts: List<SavingsAccount> = emptyList(),
+    /** Los objetivos de ahorro; vacío en las copias de antes de los objetivos. */
+    val targets: List<SavingsTarget> = emptyList()
 )
 
 /** Cuántas cosas se recuperaron al restaurar una copia. */

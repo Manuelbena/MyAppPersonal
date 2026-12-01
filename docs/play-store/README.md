@@ -41,6 +41,7 @@ Lo que el código hace hoy:
 | Tareas de Google Tasks (título, notas, fecha, hecha) | Sí | Google Tasks (tu cuenta) | Funcionalidad |
 | Notas, ingresos, gastos, presupuestos, cuentas de ahorro, repeticiones, avisos, ajustes, chat del asistente | **No** | Solo en el móvil | — |
 | Si hay versión nueva (librería In-App Updates de Google Play) | La consulta la hace Google Play en el móvil; sin datos del usuario | Google Play | Avisar en el chat de que hay actualización |
+| Resumen del correo (remitente, asunto y fragmento de los avisos de Gmail/Outlook/Samsung Email; desactivado de fábrica) | **No** | Solo en el móvil, 48 h como mucho, fuera de la copia de seguridad de Android | Resumen de la mañana y tarjeta de Inicio |
 
 Respuestas recomendadas:
 
@@ -52,6 +53,12 @@ Respuestas recomendadas:
 - **Actividad en apps / Otro contenido generado por el usuario** (las tareas de Google Tasks):
   igual que los eventos.
 - **Información financiera: NO declarar como recogida**: ingresos y gastos no salen del móvil.
+- **Mensajes → Correos electrónicos: NO declarar como recogidos** (Resumen del correo). Google solo
+  considera «recogido» lo que se transmite fuera del dispositivo, y estos datos se procesan y se
+  guardan solo en el móvil (sin Internet: el módulo `:feature:maildigest` no habla con ningún
+  servicio, y su base de datos y su ajuste están excluidos de la copia de seguridad en
+  `backup_rules.xml` y `data_extraction_rules.xml`). Si algún día salen del móvil (un servidor, una
+  IA en la nube, la copia de seguridad…), hay que declararlos y actualizar la política.
 - **Cifrado en tránsito**: Sí (HTTPS con las API de Google).
 - **¿Pueden pedir que se borren?** Sí: cerrando sesión o desinstalando (borra todo lo del móvil) y
   quitando el acceso en myaccount.google.com/permissions. Está explicado en la política,
@@ -74,6 +81,14 @@ Respuestas recomendadas:
 - **Notificaciones** (`POST_NOTIFICATIONS`): se piden en la guía de inicio, el asistente o Ajustes,
   no al abrir la app.
 - `RECEIVE_BOOT_COMPLETED`, `INTERNET`, `ACCESS_NETWORK_STATE`: normales, sin declaración.
+- **Acceso a notificaciones** (`MailNotificationListenerService`, `BIND_NOTIFICATION_LISTENER_SERVICE`,
+  en el manifest de `feature/maildigest`): no tiene formulario de declaración propio, pero la política
+  de Datos de usuario de Play exige **divulgación destacada y consentimiento** antes de pedir un
+  acceso así. Está en `presentation/maildigest/MailDigestScreen.kt` (`DISCLOSURE_POINTS`, probado en
+  `MailDigestContentTest`): se muestra antes de abrir los ajustes de Android y la función está
+  desactivada de fábrica. Si cambias qué se lee, cambia a la vez ese aviso y la política. En la
+  revisión, Google puede pedir un vídeo del flujo: graba Ajustes > Resumen del correo > aviso >
+  «Aceptar y activar» > ajustes del sistema > tarjeta en Inicio.
 
 ## 5. Verificación de Google (OAuth) — imprescindible
 

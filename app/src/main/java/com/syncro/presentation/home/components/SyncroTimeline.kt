@@ -86,7 +86,7 @@ fun EventCard(
         modifier = Modifier
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
-            .padding(vertical = 6.dp)
+            .padding(vertical = EVENT_ROW_PADDING)
     ) {
         EventTimeRail(
             event = event,
@@ -98,16 +98,16 @@ fun EventCard(
         Surface(
             onClick = onClick,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
-            // Mismo acabado que TasksCard: borde y degradado vertical del color del evento
+            // Borde y degradado vertical del color del evento
             border = BorderStroke(1.dp, accent.copy(alpha = 0.3f))
         ) {
             Row(
                 modifier = Modifier
                     .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.12f), Color.Transparent)))
                     .height(IntrinsicSize.Min)
-                    .padding(14.dp)
+                    .padding(horizontal = 12.dp, vertical = CARD_PADDING)
             ) {
                 // Barra de color redondeada
                 Box(
@@ -117,14 +117,14 @@ fun EventCard(
                         .clip(RoundedCornerShape(50))
                         .background(accent)
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = event.title,
                         fontWeight = FontWeight.Bold,
                         fontSize = EVENT_TITLE_SIZE,
-                        lineHeight = 22.sp,
+                        lineHeight = 20.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (event.isCompleted) 0.6f else 1f),
@@ -138,56 +138,35 @@ fun EventCard(
                             fontWeight = FontWeight.SemiBold,
                             color = accent,
                             maxLines = 1,
-                            modifier = Modifier.padding(top = 2.dp)
+                            modifier = Modifier.padding(top = 1.dp)
                         )
                     }
 
-                    if (!event.location.isNullOrBlank()) {
-                        Row(
-                            modifier = Modifier.padding(top = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                Icons.Rounded.Place,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = event.location,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    // Categoría, prioridad y lugar en una sola línea discreta
+                    Spacer(Modifier.height(3.dp))
+                    EventMeta(event)
 
                     if (!event.description.isNullOrBlank()) {
                         Text(
                             text = event.description,
                             fontSize = 12.sp,
-                            lineHeight = 17.sp,
+                            lineHeight = 16.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp)
+                            modifier = Modifier.padding(top = 2.dp)
                         )
                     }
-
-                    Spacer(Modifier.height(8.dp))
-                    EventMeta(event)
 
                     if (event.subtasks.isNotEmpty()) {
                         val done = event.subtasks.count { it.isCompleted }
                         // Resumen de subtareas; al tocarlo se despliegan para marcarlas aquí mismo
                         Row(
                             modifier = Modifier
-                                .padding(top = 4.dp)
+                                .padding(top = 2.dp)
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { isSubtasksExpanded = !isSubtasksExpanded }
-                                .heightIn(min = MIN_TOUCH_TARGET),
+                                .heightIn(min = 32.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             SubtaskProgress(done, event.subtasks.size, accent, Modifier.weight(1f))
@@ -222,22 +201,25 @@ fun EventCard(
                     }
                 }
 
-                // El área táctil (48 dp) se sale hacia el margen para que el círculo quede alineado
-                // con la esquina de la tarjeta como si midiera solo lo que se ve
-                CompletionToggle(
-                    isCompleted = event.isCompleted,
-                    uncheckedTint = accent.copy(alpha = 0.6f),
-                    contentDescription = "Completar evento",
-                    onToggle = onToggleEvent,
-                    modifier = Modifier.offset(x = 11.dp, y = (-11).dp)
-                )
+                // Ocupa solo lo que se ve (así no estira la tarjeta), pero el área táctil sigue siendo
+                // de 48 dp: se sale por encima del hueco que la rodea
+                Box(modifier = Modifier.size(COMPACT_TOGGLE), contentAlignment = Alignment.Center) {
+                    CompletionToggle(
+                        isCompleted = event.isCompleted,
+                        uncheckedTint = accent.copy(alpha = 0.6f),
+                        contentDescription = "Completar evento",
+                        onToggle = onToggleEvent,
+                        iconSize = 22.dp,
+                        modifier = Modifier.requiredSize(MIN_TOUCH_TARGET)
+                    )
+                }
             }
         }
     }
 }
 
 /**
- * Categoría y prioridad del evento en una línea discreta (punto de color + texto pequeño) en vez de
+ * Categoría, prioridad y lugar del evento en una línea discreta (punto de color + texto pequeño) en vez de
  * píldoras, para que no compitan con el título. Las píldoras quedan para el detalle.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -270,6 +252,18 @@ private fun EventMeta(event: SyncroItem.Event) {
                 )
                 Spacer(Modifier.width(4.dp))
                 MetaText(priority.label, muted)
+            }
+        }
+        event.location?.takeIf { it.isNotBlank() }?.let { location ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Place,
+                    contentDescription = null,
+                    tint = muted.copy(alpha = 0.7f),
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(Modifier.width(3.dp))
+                MetaText(location, muted)
             }
         }
     }
@@ -396,7 +390,13 @@ fun TaskRow(
     }
 }
 
-private val EVENT_TITLE_SIZE = 17.sp
+private val EVENT_TITLE_SIZE = 15.sp
+/** Relleno de arriba y abajo de la tarjeta de evento (compacta). */
+private val CARD_PADDING = 10.dp
+/** Hueco de arriba y abajo de cada fila de evento (entre tarjetas); la línea "Ahora" lo tiene en cuenta. */
+private val EVENT_ROW_PADDING = 4.dp
+/** Lo que ocupa en la tarjeta el círculo de completar (su área táctil es mayor). */
+private val COMPACT_TOGGLE = 28.dp
 /** Texto pequeño de la tarjeta: "En curso · quedan…" y las subtareas desplegadas. */
 private val EVENT_DETAIL_SIZE = 12.sp
 
@@ -413,14 +413,15 @@ private fun CompletionToggle(
     uncheckedTint: Color,
     contentDescription: String,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconSize: Dp = 26.dp
 ) {
     IconButton(onClick = onToggle, modifier = modifier.size(MIN_TOUCH_TARGET)) {
         Icon(
             imageVector = if (isCompleted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
             contentDescription = contentDescription,
             tint = if (isCompleted) Emerald500 else uncheckedTint,
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(iconSize)
         )
     }
 }
@@ -441,7 +442,7 @@ private const val TABULAR_NUMBERS = "tnum"
 private val RAIL_WIDTH = 20.dp
 private val RAIL_GAP = 8.dp
 /** Distancia del borde de la tarjeta al centro de la primera/última línea de hora. */
-private val RAIL_END_INSET = 24.dp
+private val RAIL_END_INSET = 20.dp
 
 @Composable
 private fun EventTimeRail(event: SyncroItem.Event, accent: Color, progress: Float) {
@@ -745,7 +746,7 @@ fun DayTimeline(
     }
 
     val (startIndex, endIndex) = dayBoundaryIndices(events, day, window)
-    val railInset = with(density) { (6.dp + RAIL_END_INSET).toPx() }
+    val railInset = with(density) { (EVENT_ROW_PADDING + RAIL_END_INSET).toPx() }
 
     // Anclas hora → altura en el orden en que se ven las filas
     val anchors = buildList {

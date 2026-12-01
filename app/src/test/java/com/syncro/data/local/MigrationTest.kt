@@ -192,6 +192,21 @@ class MigrationTest {
         assertEquals("main", db.budgetDao.observeBudgets(null).first().single().accountId)
     }
 
+    @Test
+    fun `migrar de la version 18 conserva los movimientos, sin objetivo, y crea los objetivos vacios`() = runTest {
+        createDatabase(Schema18.CREATE_STATEMENTS, Schema18.VERSION) {
+            execSQL("INSERT INTO accounts (id, name, color, position, isActive) VALUES ('main', 'Principal', -1, 0, 1)")
+            execSQL("INSERT INTO movements (id, type, amountCents, category, date, note, repeatsMonthly, accountId) VALUES ('m1', 'EXPENSE', 30000, 'SAVINGS', ${DAY.toEpochDay()}, 'Fondo indexado', 1, 'main')")
+        }
+
+        val db = openCurrentVersion()
+
+        val movement = db.movementDao.getAll().single()
+        assertEquals("Fondo indexado", movement.note)
+        assertNull(movement.targetId)
+        assertTrue(db.savingsTargetDao.getAll().isEmpty())
+    }
+
     // Sin borrado automático (solo para versiones 1–6), olvidar una migración haría fallar la
     // app al actualizar: la cadena tiene que ir de la 7 a la versión actual sin huecos
     @Test

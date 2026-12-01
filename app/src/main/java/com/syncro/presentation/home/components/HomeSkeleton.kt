@@ -46,26 +46,49 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(16.dp))
-        // Una tarjeta de resumen (lo próximo / frase del día)
-        SkeletonBlock(
-            Modifier
-                .padding(horizontal = 16.dp)
-                .fillMaxWidth()
-                .height(72.dp),
-            RoundedCornerShape(20.dp)
-        )
+        // Dos filas "de un vistazo" (lo próximo, prioridades…): círculo, título y detalle
+        repeat(2) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonCircle(36.dp)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    SkeletonLine(width = 150.dp, height = 16.dp)
+                    Spacer(Modifier.height(6.dp))
+                    SkeletonLine(width = 200.dp, height = 12.dp)
+                }
+            }
+        }
 
         // Título del día
         SkeletonLine(width = 140.dp, height = 22.dp, modifier = Modifier.padding(16.dp))
 
-        // Tarjeta de tareas
+        // Tareas: cabecera, barra de progreso y dos filas (círculo y título)
+        SkeletonLine(width = 110.dp, height = 18.dp, modifier = Modifier.padding(horizontal = 24.dp))
         SkeletonBlock(
             Modifier
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 24.dp, vertical = 10.dp)
                 .fillMaxWidth()
-                .height(112.dp),
-            RoundedCornerShape(24.dp)
+                .height(4.dp),
+            RoundedCornerShape(2.dp)
         )
+        repeat(2) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(start = 24.dp, end = 24.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                SkeletonCircle(24.dp)
+                Spacer(Modifier.width(16.dp))
+                SkeletonLine(width = 180.dp, height = 16.dp)
+            }
+        }
         Spacer(Modifier.height(16.dp))
 
         // Eventos del timeline: hora, punto del raíl y tarjeta

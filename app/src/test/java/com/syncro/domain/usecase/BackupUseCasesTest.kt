@@ -4,9 +4,11 @@ import com.syncro.data.backup.JsonBackupCodec
 import com.syncro.domain.model.Budget
 import com.syncro.domain.model.InvalidBackupException
 import com.syncro.domain.model.MovementCategory
+import com.syncro.domain.model.SavingsTarget
 import com.syncro.domain.model.RestoreSummary
 import com.syncro.testutil.FakeBudgetRepository
 import com.syncro.testutil.FakeSavingsAccountRepository
+import com.syncro.testutil.FakeSavingsTargetRepository
 import com.syncro.testutil.FakeMovementRepository
 import com.syncro.testutil.FakeNoteRepository
 import com.syncro.testutil.aMovement
@@ -32,10 +34,11 @@ class BackupUseCasesTest {
         val movements = FakeMovementRepository()
         val budgets = FakeBudgetRepository()
         val accounts = FakeSavingsAccountRepository(movements, budgets)
+        val targets = FakeSavingsTargetRepository()
     }
 
-    private fun backupOf(phone: Phone) = CreateBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, JsonBackupCodec())
-    private fun restoreOn(phone: Phone) = RestoreBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, codec)
+    private fun backupOf(phone: Phone) = CreateBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, phone.targets, JsonBackupCodec())
+    private fun restoreOn(phone: Phone) = RestoreBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, phone.targets, codec)
 
     @Test
     fun `una copia hecha en un movil se recupera entera en otro`() = runTest {
@@ -53,6 +56,32 @@ class BackupUseCasesTest {
         assertEquals(old.movements.movements.value, new.movements.movements.value)
         assertEquals(old.notes.notes.value, new.notes.notes.value)
         assertEquals(old.budgets.budgets.value, new.budgets.budgets.value)
+    }
+
+    @Test
+    fun `los objetivos de ahorro y lo apartado para ellos viajan en la copia`() = runTest {
+        val old = Phone().apply {
+            targets.saveTarget(SavingsTarget("pc", "PC nuevo", 120_000, "💻"))
+            movements.insertMovement(aMovement(id = "fondo", category = MovementCategory.SAVINGS).copy(targetId = "pc"))
+        }
+        val new = Phone()
+
+        restoreOn(new)(backupOf(old)())
+
+        assertEquals(listOf("PC nuevo"), new.targets.getAllTargets().map { it.name })
+        assertEquals("pc", new.movements.movements.value.getValue("fondo").targetId)
+    }
+
+    @Test
+    fun `lo apartado para un objetivo que no viene en la copia queda como ahorro sin objetivo`() = runTest {
+        val text = backupOf(Phone().apply {
+            movements.insertMovement(aMovement(id = "fondo", category = MovementCategory.SAVINGS).copy(targetId = "no-existe"))
+        })()
+        val new = Phone()
+
+        restoreOn(new)(text)
+
+        assertEquals(null, new.movements.movements.value.getValue("fondo").targetId)
     }
 
     @Test

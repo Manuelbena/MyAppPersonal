@@ -24,6 +24,8 @@ sealed class AppScreen(val route: String, val title: String, val icon: ImageVect
     object Settings : AppScreen("settings", "Ajustes", Icons.Outlined.Settings)
     /** La guía de inicio: tras el primer inicio de sesión (o desde Ajustes). */
     object Onboarding : AppScreen("onboarding", "Bienvenida", Icons.Outlined.AutoAwesome)
+    /** Activar y gestionar el resumen del correo (desde Ajustes y desde su tarjeta en Inicio). */
+    object MailDigest : AppScreen("mail_digest", "Resumen del correo", Icons.Outlined.Settings)
     /** Un documento legal; se abre con [legalRoute]. */
     object Legal : AppScreen("legal/{doc}", "Legal", Icons.Outlined.Settings)
 }

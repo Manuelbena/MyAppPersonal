@@ -17,7 +17,7 @@ enum class BudgetGroup(val percent: Int) {
 /** Parte de lo que entra que debería quedar sin gastar. */
 const val SAVINGS_PERCENT = 20
 
-/** El grupo de una categoría de gasto ("Otros" cuenta como capricho: no es imprescindible). Null en ingresos. */
+/** El grupo de una categoría de gasto ("Otros" cuenta como capricho: no es imprescindible). Null en ingresos y en el ahorro (no es gasto). */
 val MovementCategory.budgetGroup: BudgetGroup?
     get() = when (this) {
         MovementCategory.HOUSING, MovementCategory.BILLS, MovementCategory.GROCERIES,
@@ -52,7 +52,10 @@ data class BudgetGroupSummary(
     val needsAttention: Boolean get() = statuses.any { it.level != BudgetLevel.OK }
 }
 
-/** El ahorro del mes frente al 20 %: lo que queda (ingresos − gastos) y lo que debería quedar. */
+/**
+ * El ahorro del mes frente al 20 %: lo ahorrado (lo que queda en la cuenta más lo apartado a un
+ * fondo o la hucha, [MonthMovements.totalSavedCents]) y lo que debería ahorrarse.
+ */
 data class SavingsGoal(val savedCents: Long, val targetCents: Long) {
     val percent: Int get() = if (targetCents <= 0) 0 else (savedCents * 100 / targetCents).toInt()
     val reached: Boolean get() = savedCents >= targetCents
@@ -85,5 +88,5 @@ fun MonthMovements.budgetPlan(budgets: List<Budget>): BudgetPlan {
             statuses = statuses.filter { it.budget.category.budgetGroup == group }
         )
     }
-    return BudgetPlan(base, groups, plan?.let { SavingsGoal(balanceCents, it.savingsCents) })
+    return BudgetPlan(base, groups, plan?.let { SavingsGoal(totalSavedCents, it.savingsCents) })
 }

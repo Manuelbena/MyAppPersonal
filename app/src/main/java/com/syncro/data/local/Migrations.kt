@@ -105,10 +105,22 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
 }
 
 /**
+ * Objetivos de ahorro: la tabla de objetivos (vacía) y, en cada movimiento, para qué objetivo es lo
+ * apartado (nada en los que ya había).
+ */
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `savings_targets` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `targetCents` INTEGER NOT NULL, `emoji` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("ALTER TABLE movements ADD COLUMN targetId TEXT")
+    }
+}
+
+/**
  * Todas las migraciones, en orden. AppModule y los tests las registran desde aquí: una migración
  * nueva se añade a esta lista y no puede olvidarse en uno de los dos sitios.
  */
 val ALL_MIGRATIONS = arrayOf(
     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
-    MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18
+    MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
+    MIGRATION_18_19
 )

@@ -34,6 +34,8 @@ data class AssistantSettings(
     val budgetAlertsEnabled: Boolean = true,
     /** Avisar en el chat (y en los resúmenes) de eventos que se pisan y de días a tope. */
     val dayLoadEnabled: Boolean = true,
+    /** Contar los entrenos en el resumen de la semana y animar si se llevan días sin entrenar. */
+    val workoutsEnabled: Boolean = true,
     /** Mostrar la frase del día en Inicio. */
     val dailyQuoteEnabled: Boolean = true,
     /** Mostrar en Inicio el balance del mes y si algún presupuesto va justo. Apagado de fábrica: es dinero. */
@@ -57,7 +59,11 @@ data class HomeSettings(
     /** La racha de días con todas las tareas hechas. */
     val showStreak: Boolean = true,
     /** Las últimas notas de la libreta, al final. */
-    val showNotes: Boolean = true
+    val showNotes: Boolean = true,
+    /** Las tareas de días anteriores sin hacer, con "Pasar a hoy". */
+    val showOverdue: Boolean = true,
+    /** Los entrenos de la semana y la racha de semanas seguidas entrenando. */
+    val showWorkouts: Boolean = true
 )
 
 /** Ajustes de la app que afectan a la lógica (el tema es solo de la interfaz y va aparte). */

@@ -1,5 +1,6 @@
 package com.syncro.domain.model
 
+import com.syncro.maildigest.domain.model.MailDigest
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -15,8 +16,19 @@ private const val MAX_LINES = 5
 private val TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 fun DailyDigest.toMessage(): DigestMessage = when (moment) {
-    DigestMoment.MORNING -> morningMessage()
+    DigestMoment.MORNING -> morningMessage().withMail(mail)
     DigestMoment.EVENING -> eveningMessage()
+}
+
+/**
+ * El resumen del correo (si está activado y llegó algo) va como una línea más, antes del "👉" que
+ * dice qué pasa al tocar. Tocar la notificación abre Inicio, donde está la tarjeta con el detalle.
+ */
+private fun DigestMessage.withMail(mail: MailDigest?): DigestMessage {
+    if (mail == null || mail.isEmpty) return this
+    val line = "📬 Correo: ${mail.summary}"
+    val at = lines.indexOfFirst { it.startsWith("👉") }.takeIf { it >= 0 } ?: lines.size
+    return copy(lines = lines.take(at) + line + lines.drop(at))
 }
 
 // region Mañana: qué te espera hoy

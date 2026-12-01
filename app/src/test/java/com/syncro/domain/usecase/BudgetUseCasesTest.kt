@@ -35,6 +35,12 @@ class BudgetUseCasesTest {
     }
 
     @Test
+    fun `el ahorro no lleva presupuesto`() = runTest {
+        assertTrue(save(MovementCategory.SAVINGS, 30_000).exceptionOrNull() is InvalidBudgetException)
+        assertTrue(get().first().isEmpty())
+    }
+
+    @Test
     fun `quitar un presupuesto lo borra`() = runTest {
         save(MovementCategory.LEISURE, 10_000)
 

@@ -6,7 +6,14 @@ import com.syncro.domain.model.DailyFocus
 import com.syncro.domain.model.DigestMoment
 import com.syncro.domain.model.User
 import com.syncro.testutil.DAY
+import com.syncro.maildigest.domain.model.MailApp
+import com.syncro.maildigest.domain.model.MailDigestSettings
+import com.syncro.maildigest.domain.model.MailItem
+import com.syncro.maildigest.domain.model.RuleBasedMailSummarizer
+import com.syncro.maildigest.domain.usecase.GetDailyMailDigestUseCase
 import com.syncro.testutil.FakeDailyFocusRepository
+import com.syncro.testutil.FakeMailDigestSettingsRepository
+import com.syncro.testutil.FakeMailRepository
 import com.syncro.testutil.FakeSettingsRepository
 import com.syncro.testutil.FakeEventRepository
 import com.syncro.testutil.FakeTaskRepository
@@ -35,6 +42,8 @@ class GetDailyDigestUseCaseTest {
     private lateinit var users: FakeUserRepository
     private val focus = FakeDailyFocusRepository()
     private val settings = FakeSettingsRepository()
+    private val mails = FakeMailRepository()
+    private val mailSettings = FakeMailDigestSettingsRepository()
     private lateinit var getDigest: GetDailyDigestUseCase
 
     @Before
@@ -43,7 +52,21 @@ class GetDailyDigestUseCaseTest {
         events = FakeEventRepository()
         users = FakeUserRepository()
         val clock = Clock.fixed(DAY.atTime(8, 59).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
-        getDigest = GetDailyDigestUseCase(GetTimelineUseCase(tasks, events), users, focus, settings, clock)
+        val getMail = GetDailyMailDigestUseCase(mails, mailSettings, RuleBasedMailSummarizer(), clock)
+        getDigest = GetDailyDigestUseCase(GetTimelineUseCase(tasks, events), users, focus, settings, getMail, clock)
+    }
+
+    @Test
+    fun `el correo solo va por la manana y solo con la funcion activada`() = runTest {
+        users.saveUser(User(email = "ana@example.com", name = "Ana", photoUrl = null))
+        val mail = MailItem("1", "Ana García", "Cena", null, DAY.atTime(8, 0).toInstant(ZoneOffset.UTC), MailApp.GMAIL)
+        mails.saveAll(listOf(mail))
+
+        assertNull("Desactivada de fábrica", getDigest(DigestMoment.MORNING)!!.mail)
+
+        mailSettings.current.value = MailDigestSettings(enabled = true)
+        assertEquals(listOf(mail), getDigest(DigestMoment.MORNING)!!.mail!!.important)
+        assertNull(getDigest(DigestMoment.EVENING)!!.mail)
     }
 
     @Test

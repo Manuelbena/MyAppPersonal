@@ -33,6 +33,7 @@ val MovementCategory.icon: ImageVector
         HEALTH -> Icons.Rounded.Favorite
         SHOPPING -> Icons.Rounded.ShoppingBag
         EDUCATION -> Icons.Rounded.School
+        SAVINGS -> Icons.Rounded.Savings
         OTHER_EXPENSE -> Icons.Rounded.MoreHoriz
         SALARY -> Icons.Rounded.Work
         EXTRA_WORK -> Icons.Rounded.Handyman
@@ -55,6 +56,7 @@ val MovementCategory.color: Color
         HEALTH -> Color(0xFFFF5252)
         SHOPPING -> Amber600
         EDUCATION -> Blue500
+        SAVINGS -> Emerald500
         SALARY -> Emerald500
         EXTRA_WORK -> Sky500
         SALES -> Indigo500

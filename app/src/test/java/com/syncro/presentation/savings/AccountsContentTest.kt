@@ -89,7 +89,7 @@ class AccountsContentTest {
                 today = DAY,
                 onPreviousMonth = {},
                 onNextMonth = {},
-                onSave = { _, _, _, _, _, _, _ -> },
+                onSave = { _, _, _, _, _, _, _, _ -> },
                 onDelete = {},
                 accounts = SavingsAccounts(listOf(principal, conjunta), active = conjunta)
             )

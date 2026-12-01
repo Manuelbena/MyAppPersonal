@@ -24,4 +24,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "syncro"
 include(":app")
+// Resumen del correo: lee los avisos de las apps de correo. No conoce el resto de la app
+include(":feature:maildigest")
  

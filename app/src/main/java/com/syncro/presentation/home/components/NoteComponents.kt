@@ -1,6 +1,10 @@
 package com.syncro.presentation.home.components
 
 import com.syncro.presentation.theme.NotebookFontFamily
+import com.syncro.presentation.components.NotebookTextStart
+import com.syncro.presentation.components.notebookColors
+import com.syncro.presentation.components.notebookPaper
+import com.syncro.presentation.components.onNotebookLines
 import com.syncro.presentation.theme.toColor
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -96,8 +100,9 @@ fun CountBadge(count: Int) {
 }
 
 /**
- * Tarjeta de nota: degradado del color de la nota, punto de color con la fecha y el título en
- * serif cursiva (el toque de libreta). La usan el carrusel de Hoy y la cuadrícula de la libreta.
+ * Tarjeta de nota como una hoja de libreta: papel con un poco del color de la nota, renglones,
+ * margen rojo, la fecha arriba y el título (serif cursiva) y el texto escritos sobre los renglones.
+ * La usan el carrusel de Hoy y la cuadrícula de la libreta.
  */
 @Composable
 fun NoteCard(
@@ -107,60 +112,48 @@ fun NoteCard(
     contentMaxLines: Int = 3
 ) {
     val noteColor = note.color.toColor()
+    val paper = notebookColors(noteColor)
 
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, noteColor.copy(alpha = 0.35f))
+        shape = RoundedCornerShape(16.dp),
+        color = paper.paper,
+        border = BorderStroke(1.dp, noteColor.copy(alpha = 0.45f))
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(noteColor.copy(alpha = 0.28f), noteColor.copy(alpha = 0.06f))))
-                .padding(18.dp)
+                .notebookPaper(paper, textTop = NOTE_CARD_TOP)
+                .padding(start = NotebookTextStart, end = 14.dp, top = NOTE_CARD_TOP, bottom = 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(noteColor)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = formatRelativeTime(note.createdAt),
-                    maxLines = 1,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.5.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(Modifier.height(12.dp))
+            // Cada texto ocupa renglones enteros y sin huecos entre ellos: así todo cae sobre las líneas
+            Text(
+                text = formatRelativeTime(note.createdAt),
+                maxLines = 1,
+                style = MaterialTheme.typography.labelSmall.onNotebookLines(),
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Text(
                 text = note.title,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = NotebookFontFamily,
-                    fontStyle = FontStyle.Italic
-                ),
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 19.sp
+                ).onNotebookLines(),
                 fontWeight = FontWeight.Bold,
-                fontSize = 19.sp,
-                lineHeight = 24.sp,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
 
             if (note.content.isNotBlank()) {
-                Spacer(Modifier.height(6.dp))
                 Text(
                     text = note.content,
-                    fontSize = 13.sp,
-                    lineHeight = 19.sp,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp).onNotebookLines(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = contentMaxLines,
                     overflow = TextOverflow.Ellipsis
@@ -169,6 +162,9 @@ fun NoteCard(
         }
     }
 }
+
+/** Margen de arriba de la hoja, antes del primer renglón. */
+private val NOTE_CARD_TOP = 10.dp
 
 fun formatRelativeTime(dateTime: LocalDateTime): String {
     val now = LocalDateTime.now()

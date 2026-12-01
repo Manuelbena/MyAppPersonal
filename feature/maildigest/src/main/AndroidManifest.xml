@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Abrir la app de correo al tocar un correo del resumen (Android 11+ exige declararlas).
+         Mantener igual que MailApp -->
+    <queries>
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.microsoft.office.outlook" />
+        <package android:name="com.samsung.android.email.provider" />
+    </queries>
+
+    <application>
+        <!-- Resumen del correo: lee los avisos de las apps de correo para resumirlos en el móvil.
+             Solo funciona si el usuario lo activa en la app Y da el acceso a notificaciones en los
+             ajustes del sistema (BIND_NOTIFICATION_LISTENER_SERVICE: solo Android puede conectarse).
+             Lo leído se guarda en local 48 h como mucho y nunca sale del móvil -->
+        <service
+            android:name="com.syncro.maildigest.service.MailNotificationListenerService"
+            android:exported="true"
+            android:label="Syncro · Resumen del correo"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

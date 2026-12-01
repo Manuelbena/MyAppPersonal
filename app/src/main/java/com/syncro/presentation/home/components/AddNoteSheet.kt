@@ -2,6 +2,10 @@ package com.syncro.presentation.home.components
 
 import com.syncro.presentation.components.SheetDragHandle
 import com.syncro.presentation.components.GradientSheetInsets
+import com.syncro.presentation.components.NotebookSheet
+import com.syncro.presentation.components.onNotebookLines
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import com.syncro.presentation.theme.NotebookFontFamily
 import com.syncro.presentation.theme.toColor
 import androidx.compose.animation.animateColorAsState
@@ -137,22 +141,22 @@ fun AddNoteSheet(
             }
 
             Column(modifier = Modifier.padding(horizontal = 24.dp)) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-                ) {
-                    TextField(
+                // Se escribe sobre una hoja de libreta: cada línea cae en su renglón y la hoja crece al escribir
+                val lineStyle = MaterialTheme.typography.bodyLarge.onNotebookLines()
+                NotebookSheet(noteColor = accent, minLines = 7) {
+                    BasicTextField(
                         value = content,
                         onValueChange = { content = it },
-                        placeholder = { Text("Escribe aquí…", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
+                        textStyle = lineStyle.copy(color = MaterialTheme.colorScheme.onSurface),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                        colors = transparentTextFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 160.dp)
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { field ->
+                            if (content.isEmpty()) {
+                                Text("Escribe aquí…", style = lineStyle, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                            }
+                            field()
+                        }
                     )
                 }
 

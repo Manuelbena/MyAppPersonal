@@ -7,12 +7,16 @@ package com.syncro.domain.model
 data class HomeSavings(
     val period: SavingsPeriod,
     val incomeCents: Long,
+    /** Lo gastado de verdad (sin lo apartado para ahorrar, que va en [savedCents]). */
     val expenseCents: Long,
     /** Si hay algo apuntado este mes; sin nada, la tarjeta invita a empezar. */
     val hasMovements: Boolean,
     val tightBudgets: List<BudgetStatus>,
     /** La cuenta que se ve, para decirla; null si solo hay una. */
-    val accountName: String? = null
+    val accountName: String? = null,
+    /** Lo que ha salido de la cuenta para ahorrar o invertir (fondo indexado, hucha…). */
+    val savedCents: Long = 0
 ) {
-    val balanceCents: Long get() = incomeCents - expenseCents
+    /** Lo que queda en la cuenta: lo ahorrado ya ha salido de ella. */
+    val balanceCents: Long get() = incomeCents - expenseCents - savedCents
 }

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.Notes
 import androidx.compose.material.icons.rounded.EventRepeat
 import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocalOffer
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -31,6 +32,8 @@ import com.syncro.presentation.components.SheetDragHandle
 import com.syncro.presentation.components.GradientSheetInsets
 import com.syncro.domain.model.label
 import com.syncro.domain.model.Movement
+import com.syncro.domain.model.SavingsTarget
+import com.syncro.domain.model.isSaving
 import com.syncro.domain.model.MovementCategory
 import com.syncro.domain.model.MovementType
 import com.syncro.domain.model.parseEuroCents
@@ -62,7 +65,9 @@ fun MovementSheet(
     // Para uno nuevo, la nota ya escrita (p. ej. el título del evento del que sale el gasto)
     presetNote: String? = null,
     onDismiss: () -> Unit,
-    onSave: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean) -> Unit
+    // Los objetivos de ahorro: al elegir "Ahorro e inversión" se puede decir para cuál es
+    targets: List<SavingsTarget> = emptyList(),
+    onSave: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean, targetId: String?) -> Unit
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -74,7 +79,7 @@ fun MovementSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        MovementContent(type = type, today = today, initial = initial, presetCategory = presetCategory, presetNote = presetNote, onSave = onSave)
+        MovementContent(type = type, today = today, initial = initial, presetCategory = presetCategory, presetNote = presetNote, targets = targets, onSave = onSave)
     }
 }
 
@@ -90,13 +95,16 @@ fun MovementContent(
     initial: Movement? = null,
     presetCategory: MovementCategory? = null,
     presetNote: String? = null,
-    onSave: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean) -> Unit
+    // Los objetivos de ahorro: al elegir "Ahorro e inversión" se puede decir para cuál es
+    targets: List<SavingsTarget> = emptyList(),
+    onSave: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean, targetId: String?) -> Unit
 ) {
     var amountText by remember { mutableStateOf(initial?.amountCents?.toAmountInput().orEmpty()) }
     var category by remember { mutableStateOf(initial?.category ?: presetCategory?.takeIf { it.type == type }) }
     var date by remember { mutableStateOf(initial?.date ?: today) }
     var note by remember { mutableStateOf(initial?.note ?: presetNote.orEmpty()) }
     var repeatsMonthly by remember { mutableStateOf(initial?.repeatsMonthly ?: false) }
+    var targetId by remember { mutableStateOf(initial?.targetId) }
     var showDatePicker by remember { mutableStateOf(false) }
 
     val accent = type.color
@@ -138,7 +146,7 @@ fun MovementContent(
                 Button(
                     onClick = {
                         if (amountCents != null && category != null) {
-                            onSave(amountCents, category!!, date, note, repeatsMonthly)
+                            onSave(amountCents, category!!, date, note, repeatsMonthly, targetId.takeIf { category!!.isSaving })
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color.White),
@@ -222,6 +230,40 @@ fun MovementContent(
                                 selectedBorderColor = option.color.copy(alpha = 0.6f)
                             )
                         )
+                    }
+                }
+            }
+
+            // Lo apartado para ahorrar puede ir a un objetivo ("💻 PC nuevo"): así se ve cuánto falta
+            if (category?.isSaving == true && targets.isNotEmpty()) {
+                Column {
+                    SectionTitle(Icons.Rounded.Flag, "¿Para qué objetivo?")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val savingsColor = MovementCategory.SAVINGS.color
+                        (listOf<SavingsTarget?>(null) + targets).forEach { target ->
+                            val isSelected = targetId == target?.id
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = { targetId = target?.id },
+                                label = {
+                                    Text(target?.let { "${it.emoji} ${it.name}" } ?: "Ninguno", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = savingsColor.copy(alpha = 0.18f),
+                                    selectedLabelColor = savingsColor
+                                ),
+                                border = FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = isSelected,
+                                    borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                                    selectedBorderColor = savingsColor.copy(alpha = 0.6f)
+                                )
+                            )
+                        }
                     }
                 }
             }

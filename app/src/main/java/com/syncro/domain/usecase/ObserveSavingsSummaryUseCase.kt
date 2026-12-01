@@ -28,7 +28,8 @@ class ObserveSavingsSummaryUseCase @Inject constructor(
                 HomeSavings(
                     period = movements.period,
                     incomeCents = movements.incomeCents,
-                    expenseCents = movements.expenseCents,
+                    expenseCents = movements.spendingCents,
+                    savedCents = movements.savedCents,
                     hasMovements = movements.occurrences.isNotEmpty(),
                     tightBudgets = movements.budgetStatuses(budgets).filter { it.level != BudgetLevel.OK },
                     accountName = accounts.active.name.takeIf { accounts.hasSeveral }

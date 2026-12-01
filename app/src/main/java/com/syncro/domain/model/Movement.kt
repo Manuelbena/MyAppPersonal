@@ -24,6 +24,8 @@ enum class MovementCategory(val type: MovementType) {
     HEALTH(MovementType.EXPENSE),
     SHOPPING(MovementType.EXPENSE),
     EDUCATION(MovementType.EXPENSE),
+    /** Dinero que sale de la cuenta para ahorrarlo o invertirlo (un fondo indexado, una hucha): ver [isSaving]. */
+    SAVINGS(MovementType.EXPENSE),
     OTHER_EXPENSE(MovementType.EXPENSE),
 
     // Ingresos
@@ -45,6 +47,13 @@ enum class MovementCategory(val type: MovementType) {
 }
 
 /**
+ * Si es un "gasto" que en realidad es ahorro (aportación a un fondo indexado, a un plan, a la
+ * hucha): sale de la cuenta, así que resta del balance, pero no es gasto. No entra en necesidades ni
+ * caprichos ni admite presupuesto, y cuenta como ahorrado en la tasa de ahorro y en el objetivo del 20 %.
+ */
+val MovementCategory.isSaving: Boolean get() = this == MovementCategory.SAVINGS
+
+/**
  * Un ingreso o un gasto. Si [repeatsMonthly], es un movimiento fijo (nómina, alquiler, Netflix):
  * cuenta todos los meses desde [date], el mismo día del mes. No se copia mes a mes: se calcula al
  * mirar cada mes ([dateIn]), así que borrarlo lo quita de todos.
@@ -60,7 +69,9 @@ data class Movement(
     val note: String?,
     val repeatsMonthly: Boolean,
     /** La cuenta de ahorro en la que está (ver [SavingsAccount]). */
-    val accountId: String = MAIN_ACCOUNT_ID
+    val accountId: String = MAIN_ACCOUNT_ID,
+    /** Para qué objetivo de ahorro es ([SavingsTarget]); solo en "Ahorro e inversión", null si no es para ninguno. */
+    val targetId: String? = null
 )
 
 /**
@@ -97,16 +108,25 @@ data class MovementOccurrence(val movement: Movement, val date: LocalDate)
 data class MonthMovements(val period: SavingsPeriod, val occurrences: List<MovementOccurrence>) {
     val month: YearMonth get() = period.month
     val incomeCents: Long = occurrences.filter { it.movement.type == MovementType.INCOME }.sumOf { it.movement.amountCents }
+    /** Todo lo que sale de la cuenta: gasto de verdad ([spendingCents]) más lo apartado para ahorrar ([savedCents]). */
     val expenseCents: Long = occurrences.filter { it.movement.type == MovementType.EXPENSE }.sumOf { it.movement.amountCents }
+    /** Lo que ha salido para ahorrar o invertir (categoría [MovementCategory.SAVINGS]). */
+    val savedCents: Long = occurrences.filter { it.movement.category.isSaving }.sumOf { it.movement.amountCents }
+    /** Lo gastado de verdad: lo que sale sin contar lo ahorrado. */
+    val spendingCents: Long get() = expenseCents - savedCents
+    /** Lo que queda en la cuenta: lo ahorrado ya ha salido de ella. */
     val balanceCents: Long get() = incomeCents - expenseCents
+    /** Lo que se ha ahorrado en total: lo que queda en la cuenta más lo apartado a un fondo o la hucha. */
+    val totalSavedCents: Long get() = balanceCents + savedCents
 
     /**
-     * Tasa de ahorro: qué parte de lo que entra se queda (balance / ingresos), en %. Es el
-     * indicador que mira un asesor (un 20 % es un buen objetivo). Null sin ingresos: no se puede
-     * calcular. Negativa si se gasta más de lo que entra.
+     * Tasa de ahorro: qué parte de lo que entra no se ha gastado ([totalSavedCents] / ingresos), en
+     * %: lo invertido en un fondo cuenta como ahorro aunque ya no esté en la cuenta. Es el indicador
+     * que mira un asesor (un 20 % es un buen objetivo). Null sin ingresos: no se puede calcular.
+     * Negativa si se gasta más de lo que entra.
      */
     val savingsRatePercent: Int?
-        get() = if (incomeCents <= 0) null else (balanceCents * 100 / incomeCents).toInt()
+        get() = if (incomeCents <= 0) null else (totalSavedCents * 100 / incomeCents).toInt()
 }
 
 /** Lo que suma una categoría en el mes y qué parte es del total de su tipo (en %, redondeado). */
@@ -114,10 +134,11 @@ data class CategoryTotal(val category: MovementCategory, val cents: Long, val pe
 
 /**
  * Desglose del mes por categoría para un tipo (gastos o ingresos), de mayor a menor. Los % se
- * redondean, así que pueden no sumar exactamente 100.
+ * redondean, así que pueden no sumar exactamente 100. En gastos no entra lo ahorrado
+ * ([isSaving]): no es gasto y se enseña aparte ([MonthMovements.savedCents]).
  */
 fun MonthMovements.totalsByCategory(type: MovementType): List<CategoryTotal> {
-    val ofType = occurrences.filter { it.movement.type == type }
+    val ofType = occurrences.filter { it.movement.type == type && !it.movement.category.isSaving }
     val total = ofType.sumOf { it.movement.amountCents }
     if (total == 0L) return emptyList()
     return ofType

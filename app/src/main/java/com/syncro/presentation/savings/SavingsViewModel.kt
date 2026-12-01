@@ -18,6 +18,10 @@ import com.syncro.domain.usecase.GetMonthMovementsUseCase
 import com.syncro.domain.usecase.ObserveSavingsAccountsUseCase
 import com.syncro.domain.usecase.SaveBudgetUseCase
 import com.syncro.domain.usecase.SaveMovementUseCase
+import com.syncro.domain.usecase.ObserveSavingsTargetsUseCase
+import com.syncro.domain.usecase.SaveSavingsTargetUseCase
+import com.syncro.domain.usecase.DeleteSavingsTargetUseCase
+import com.syncro.domain.model.SavingsTargetProgress
 import com.syncro.domain.usecase.SaveSavingsAccountUseCase
 import com.syncro.domain.usecase.SelectSavingsAccountUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +46,9 @@ class SavingsViewModel @Inject constructor(
     private val selectAccountUseCase: SelectSavingsAccountUseCase,
     private val saveAccountUseCase: SaveSavingsAccountUseCase,
     private val deleteAccountUseCase: DeleteSavingsAccountUseCase,
+    observeTargetsUseCase: ObserveSavingsTargetsUseCase,
+    private val saveTargetUseCase: SaveSavingsTargetUseCase,
+    private val deleteTargetUseCase: DeleteSavingsTargetUseCase,
     private val clock: Clock
 ) : ViewModel() {
 
@@ -90,11 +97,13 @@ class SavingsViewModel @Inject constructor(
         note: String,
         repeatsMonthly: Boolean,
         // Con id se edita ese movimiento; sin él se crea uno nuevo
-        id: String? = null
+        id: String? = null,
+        // Para qué objetivo de ahorro es (solo en "Ahorro e inversión")
+        targetId: String? = null
     ) {
         viewModelScope.launch {
             // Siempre en la cuenta que se ve (un movimiento que se edita es de ella)
-            val result = saveMovementUseCase(type, amountCents, category, date, note, repeatsMonthly, id, currentAccountId)
+            val result = saveMovementUseCase(type, amountCents, category, date, note, repeatsMonthly, id, currentAccountId, targetId)
             val what = if (type == MovementType.INCOME) "Ingreso" else "Gasto"
             _messages.send(
                 result.fold(
@@ -130,6 +139,33 @@ class SavingsViewModel @Inject constructor(
     fun delete(id: String) {
         viewModelScope.launch { deleteMovementUseCase(id) }
     }
+
+    // region Objetivos de ahorro
+
+    /** Los objetivos con lo apartado hasta hoy para cada uno (de todas las cuentas). */
+    val targets: StateFlow<List<SavingsTargetProgress>> = observeTargetsUseCase()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Crea un objetivo (sin [id]) o lo cambia. */
+    fun saveTarget(name: String, targetCents: Long, emoji: String, id: String? = null) {
+        viewModelScope.launch {
+            _messages.send(
+                saveTargetUseCase(name, targetCents, emoji, id).fold(
+                    onSuccess = { if (id == null) "Objetivo \"${it.name}\" creado" else "Objetivo actualizado" },
+                    onFailure = { it.message ?: "No se pudo guardar el objetivo" }
+                )
+            )
+        }
+    }
+
+    fun deleteTarget(id: String) {
+        viewModelScope.launch {
+            deleteTargetUseCase(id)
+            _messages.send("Objetivo borrado")
+        }
+    }
+
+    // endregion
 
     // region Cuentas
 

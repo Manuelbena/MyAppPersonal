@@ -28,6 +28,8 @@ import com.syncro.domain.repository.MovementRepository
 import com.syncro.domain.repository.NoteRepository
 import com.syncro.domain.repository.RepeatSeriesRepository
 import com.syncro.domain.repository.SavingsAccountRepository
+import com.syncro.domain.repository.SavingsTargetRepository
+import com.syncro.domain.model.SavingsTarget
 import com.syncro.domain.repository.TaskRepository
 import com.syncro.domain.repository.UserRepository
 import com.syncro.domain.model.User
@@ -305,6 +307,26 @@ class FakeMovementRepository : MovementRepository {
 
     override suspend fun deleteMovement(id: String) {
         movements.update { it - id }
+    }
+
+    override fun observeTargetContributions(): Flow<List<Movement>> = movements.map { all -> all.values.filter { it.targetId != null } }
+
+    override suspend fun clearTarget(targetId: String) {
+        movements.update { all -> all.mapValues { (_, m) -> if (m.targetId == targetId) m.copy(targetId = null) else m } }
+    }
+}
+
+class FakeSavingsTargetRepository : SavingsTargetRepository {
+    val targets = MutableStateFlow<Map<String, SavingsTarget>>(emptyMap())
+
+    override fun observeTargets(): Flow<List<SavingsTarget>> = targets.map { it.values.sortedBy { t -> t.position } }
+    override suspend fun getAllTargets(): List<SavingsTarget> = targets.value.values.sortedBy { it.position }
+    override suspend fun saveTarget(target: SavingsTarget) {
+        val position = targets.value[target.id]?.position ?: targets.value.size
+        targets.update { it + (target.id to target.copy(position = position)) }
+    }
+    override suspend fun deleteTarget(id: String) {
+        targets.update { it - id }
     }
 }
 

@@ -28,7 +28,9 @@ class BudgetGroupsTest {
 
     @Test
     fun `cada categoria de gasto tiene grupo y las de ingresos no`() {
-        MovementCategory.of(MovementType.EXPENSE).forEach { assertTrue("$it sin grupo", it.budgetGroup != null) }
+        // Todo gasto es necesidad o capricho, salvo lo apartado para ahorrar (no es gasto)
+        MovementCategory.of(MovementType.EXPENSE).filterNot { it.isSaving }.forEach { assertTrue("$it sin grupo", it.budgetGroup != null) }
+        assertNull(MovementCategory.SAVINGS.budgetGroup)
         MovementCategory.of(MovementType.INCOME).forEach { assertNull(it.budgetGroup) }
         assertEquals(BudgetGroup.NEEDS, MovementCategory.HOUSING.budgetGroup)
         assertEquals(BudgetGroup.WANTS, MovementCategory.RESTAURANTS.budgetGroup)

@@ -42,6 +42,9 @@ import com.syncro.domain.usecase.RepeatHabitUseCase
 import com.syncro.domain.model.errandsOf
 import com.syncro.domain.model.lastWeekEnd
 import com.syncro.domain.model.weeklyBalance
+import com.syncro.domain.model.WorkoutNudge
+import com.syncro.domain.model.workoutNudge
+import com.syncro.domain.model.WORKOUT_HABIT_LOOKBACK_DAYS
 import com.syncro.domain.usecase.GetEventsInRangeUseCase
 import com.syncro.domain.model.lastPayday
 import com.syncro.domain.model.salaryCents
@@ -154,10 +157,23 @@ class AssistantViewModel @Inject constructor(
         }
     }
 
-    // Las horas por categoría de la semana pasada (de lunes a domingo); se cuentan el lunes
-    private val weekly = refreshTick.flatMapLatest {
-        val weekEnd = lastWeekEnd(LocalDate.now(clock))
-        getEventsInRange(weekEnd.minusDays(6), weekEnd).map { weeklyBalance(it, weekEnd) }
+    // Las horas por categoría de la semana pasada (de lunes a domingo); se cuentan el lunes. Con los
+    // entrenos activados en Ajustes, también cuántas veces se entrenó y si se llevan días sin hacerlo
+    private data class Week(val balance: WeeklyBalance?, val workoutNudge: WorkoutNudge?)
+    private val weekly = combine(refreshTick, getSettings().map { it.assistant.workoutsEnabled }.distinctUntilChanged()) { _, enabled ->
+        enabled
+    }.flatMapLatest { workoutsEnabled ->
+        val today = LocalDate.now(clock)
+        val weekEnd = lastWeekEnd(today)
+        // Un solo rango: la semana pasada y el último mes (para saber si suele entrenar)
+        val from = minOf(weekEnd.minusDays(6), today.minusDays(WORKOUT_HABIT_LOOKBACK_DAYS))
+        getEventsInRange(from, today).map { events ->
+            val balance = weeklyBalance(events, weekEnd)
+            Week(
+                balance = if (workoutsEnabled) balance else balance?.copy(workoutsDone = 0),
+                workoutNudge = if (workoutsEnabled) workoutNudge(events, today) else null
+            )
+        }
     }
 
     // Las salidas de hoy (Recados, Compras), por si se pueden juntar
@@ -197,12 +213,13 @@ class AssistantViewModel @Inject constructor(
         val payday: Payday?,
         val budgetAlerts: List<BudgetAlert>,
         val week: WeeklyBalance?,
+        val workoutNudge: WorkoutNudge?,
         val errands: ErrandsDay?,
         val dayLoads: List<DayLoad>,
         val habits: Habits
     )
     private val money = combine(payday.filterNotNull(), budgetAlerts, weekly, agenda, habits.filterNotNull()) { payday, alerts, week, (errands, loads), habits ->
-        Money(payday.payday, alerts, week, errands, loads, habits)
+        Money(payday.payday, alerts, week.balance, week.workoutNudge, errands, loads, habits)
     }
 
     // Tareas atascadas (varios repasos sin hacerse) y lo ya contestado sobre ellas. Las tareas se buscan
@@ -266,6 +283,7 @@ class AssistantViewModel @Inject constructor(
             payday = tasks.money.payday,
             budgetAlerts = tasks.money.budgetAlerts,
             weeklyBalance = tasks.money.week,
+            workoutNudge = tasks.money.workoutNudge,
             errands = tasks.money.errands,
             dayLoads = tasks.money.dayLoads,
             habits = tasks.money.habits.found,

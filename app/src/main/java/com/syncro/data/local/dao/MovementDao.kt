@@ -28,6 +28,14 @@ interface MovementDao {
     @Query("DELETE FROM movements WHERE id = :id")
     suspend fun deleteMovement(id: String)
 
+    /** Las aportaciones a objetivos de ahorro (de todas las cuentas y fechas). */
+    @Query("SELECT * FROM movements WHERE targetId IS NOT NULL")
+    fun observeTargetContributions(): Flow<List<MovementEntity>>
+
+    /** Al borrar un objetivo, lo apartado para él sigue siendo ahorro, pero ya sin objetivo. */
+    @Query("UPDATE movements SET targetId = NULL WHERE targetId = :targetId")
+    suspend fun clearTarget(targetId: String)
+
     @Query("SELECT COUNT(*) FROM movements")
     suspend fun count(): Int
 }

@@ -82,6 +82,7 @@ data class AssistantConversation(val messages: List<ChatMessage>) {
  * @param payday el último día de nómina si fue hace poco (null sin nómina en Ajustes)
  * @param budgetAlerts los presupuestos que llegaron al 80 % o se pasaron hace poco
  * @param weeklyBalance las horas por categoría de la semana pasada (se cuenta el lunes)
+ * @param workoutNudge si el usuario, que suele entrenar, lleva días sin hacerlo
  * @param errands las salidas (Recados, Compras) pendientes de hoy, si son varias
  * @param dayLoads solapes y días a tope de hoy y, desde la hora de la noche, de mañana
  * @param habits lo que el usuario apunta casi cada semana el mismo día, sin contestar aún
@@ -104,6 +105,7 @@ fun assistantConversation(
     payday: Payday? = null,
     budgetAlerts: List<BudgetAlert> = emptyList(),
     weeklyBalance: WeeklyBalance? = null,
+    workoutNudge: WorkoutNudge? = null,
     errands: ErrandsDay? = null,
     dayLoads: List<DayLoad> = emptyList(),
     habits: List<Habit> = emptyList(),
@@ -145,6 +147,8 @@ fun assistantConversation(
     budgetAlerts.forEach { blocks += Moment(it.date, BUDGET_ORDER) to listOf(budgetAlertMessage(it)) }
     // El resumen de la semana, lo primero del lunes
     weeklyBalance?.let { blocks += Moment(it.weekEnd.plusDays(1), WEEK_ORDER) to listOf(weeklyBalanceMessage(it)) }
+    // Días sin entrenar, el día en que se cumplen
+    workoutNudge?.let { blocks += Moment(it.date, WORKOUT_ORDER) to listOf(workoutNudgeMessage(it)) }
     // Las salidas de hoy, detrás de lo demás de ese día
     errands?.let { blocks += Moment(it.date, ERRANDS_ORDER) to listOf(errandsMessage(it)) }
     // Cómo viene el día, en su día: el de mañana (que se cuenta esta noche) queda lo último del chat
@@ -188,6 +192,7 @@ private const val BUDGET_ORDER = 3
 private const val ERRANDS_ORDER = 4
 private const val HABIT_ORDER = 5
 private const val DAY_LOAD_ORDER = 6
+private const val WORKOUT_ORDER = 7
 
 // region Orden de llegada
 
@@ -486,8 +491,25 @@ private fun weeklyBalanceMessage(balance: WeeklyBalance): ChatMessage {
         balance.minutesOf("Deporte") >= 3 * 60 -> " ¡Bien ese deporte! 💪"
         else -> ""
     }
-    return assistant("week-${balance.weekEnd}", "📊 Así fue tu semana: $lines.$tip")
+    // Los entrenos hechos (marcados como completados), que es lo que de verdad cuenta
+    val workouts = when (balance.workoutsDone) {
+        0 -> ""
+        1 -> " 🏋️ Entrenaste 1 vez."
+        in 2..3 -> " 🏋️ Entrenaste ${balance.workoutsDone} veces. ¡Así se hace! 💪"
+        else -> " 🏋️ Entrenaste ${balance.workoutsDone} veces. ¡Qué constancia! 🔥"
+    }
+    return assistant("week-${balance.weekEnd}", "📊 Así fue tu semana: $lines.$workouts$tip")
 }
+
+/**
+ * "Llevas 5 días sin entrenar": solo a quien suele entrenar y sin nada apuntado hoy (ver
+ * [workoutNudge]). Amable, sin reñir: una sugerencia y nada más.
+ */
+private fun workoutNudgeMessage(nudge: WorkoutNudge): ChatMessage = assistant(
+    "move-${nudge.lastWorkout}",
+    "🏃 Llevas ${nudge.daysSince} días sin entrenar. ¿Te apuntas un rato hoy, aunque sea corto? " +
+        "Un paseo largo o unos estiramientos también cuentan 🙂"
+)
 
 /** "45 min", "3 h", "3,5 h" (redondeado a la media hora). */
 internal fun hoursText(minutes: Long): String {

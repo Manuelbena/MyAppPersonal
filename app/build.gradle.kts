@@ -73,6 +73,8 @@ android {
 }
 
 dependencies {
+    // Resumen del correo (desactivado hasta que el usuario lo activa; todo se queda en el móvil)
+    implementation(project(":feature:maildigest"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

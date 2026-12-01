@@ -3,6 +3,7 @@ package com.syncro.presentation.savings
 import android.content.Context
 import com.syncro.domain.model.emoji
 import com.syncro.domain.model.label
+import com.syncro.domain.model.MovementCategory
 import com.syncro.domain.model.Budget
 import com.syncro.domain.model.BudgetLevel
 import com.syncro.domain.model.MonthMovements
@@ -109,7 +110,11 @@ fun monthStatement(month: MonthMovements, issuedAt: LocalDateTime, budgets: List
         blocks = buildList {
             add(TicketBlock.Rule)
             add(TicketBlock.Row("Ingresos", formatSignedEuros(month.incomeCents, MovementType.INCOME)))
-            add(TicketBlock.Row("Gastos", formatSignedEuros(month.expenseCents, MovementType.EXPENSE)))
+            add(TicketBlock.Row("Gastos", formatSignedEuros(month.spendingCents, MovementType.EXPENSE)))
+            // Lo apartado para ahorrar sale de la cuenta (resta del balance) pero no es gasto
+            if (month.savedCents > 0) {
+                add(TicketBlock.Row(MovementCategory.SAVINGS.label, formatSignedEuros(month.savedCents, MovementType.EXPENSE)))
+            }
             add(TicketBlock.Rule)
             add(TicketBlock.Total("BALANCE", month.balanceCents.signedEuros(), month.balanceType()))
             month.savingsRatePercent?.let { add(TicketBlock.Row("Tasa de ahorro", "$it %", labelWeight = 0.6f)) }
@@ -180,7 +185,10 @@ fun monthShareText(month: MonthMovements, budgets: List<Budget> = emptyList(), a
     appendLine("/// 📊 *RESUMEN DE ${month.monthName().uppercase(SPANISH)}* ///")
     accountName?.let { appendLine("🏦 Cuenta: *$it*") }
     appendLine("💰 Ingresos: *${formatSignedEuros(month.incomeCents, MovementType.INCOME)}*")
-    appendLine("💸 Gastos: *${formatSignedEuros(month.expenseCents, MovementType.EXPENSE)}*")
+    appendLine("💸 Gastos: *${formatSignedEuros(month.spendingCents, MovementType.EXPENSE)}*")
+    if (month.savedCents > 0) {
+        appendLine("📈 ${MovementCategory.SAVINGS.label}: *${formatEuros(month.savedCents)}*")
+    }
     appendLine("⚖️ Balance: *${month.balanceCents.signedEuros()}*")
     month.savingsRatePercent?.let { rate ->
         val mood = when {

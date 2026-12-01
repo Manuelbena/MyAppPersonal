@@ -41,6 +41,8 @@ import com.syncro.domain.usecase.GetTimelineUseCase
 import com.syncro.domain.usecase.PushPendingChangesUseCase
 import com.syncro.domain.usecase.SaveEventExpenseUseCase
 import com.syncro.domain.usecase.GetSettingsUseCase
+import com.syncro.domain.usecase.MoveTasksUseCase
+import com.syncro.domain.usecase.ObserveOverdueTasksUseCase
 import com.syncro.domain.usecase.SaveMovementUseCase
 import com.syncro.domain.model.ExpenseDraft
 import com.syncro.domain.model.SavingsAccount
@@ -165,7 +167,9 @@ class HomeViewModelTest {
         observeHomeSavingsUseCase = ObserveHomeSavingsUseCase(settings, ObserveSavingsSummaryUseCase(GetMonthMovementsUseCase(movements, settings), GetBudgetsUseCase(budgets), ObserveSavingsAccountsUseCase(accounts))),
         generateRepeatsUseCase = GenerateRepeatsUseCase(series, tasks, events, google, clock),
         saveEventExpenseUseCase = SaveEventExpenseUseCase(SaveMovementUseCase(movements), accounts),
-        getSettingsUseCase = GetSettingsUseCase(settings)
+        getSettingsUseCase = GetSettingsUseCase(settings),
+        observeOverdueTasksUseCase = ObserveOverdueTasksUseCase(tasks),
+        moveTasksUseCase = MoveTasksUseCase(tasks, google)
     )
 
     /** Recoge los efectos de un solo uso (snackbars, petición de permisos) que emite el ViewModel. */
@@ -726,6 +730,72 @@ class HomeViewModelTest {
         assertEquals("viajes", saved.accountId)
         assertEquals(MovementType.EXPENSE, saved.type)
         assertEquals(listOf(HomeEffect.ShowSnackbar("Gasto apuntado en Ahorros")), effects)
+    }
+
+
+    // endregion
+
+    // region Tareas atrasadas y tarea rápida
+
+    @Test
+    fun `las atrasadas son las de dias anteriores sin hacer, sin las que se repiten`() = runTest {
+        tasks.insertTask(aTask(id = "ayer", title = "Llamar al banco", date = DAY.minusDays(1)))
+        tasks.insertTask(aTask(id = "lunes", title = "Enviar informe", date = DAY.minusDays(4)))
+        tasks.insertTask(aTask(id = "hecha", date = DAY.minusDays(1), isCompleted = true))
+        tasks.insertTask(aTask(id = "hoy", date = DAY))
+        tasks.insertTask(aTask(id = "serie", date = DAY.minusDays(1)).copy(seriesId = "gym"))
+        val viewModel = createViewModel()
+
+        // De la más antigua a la más reciente
+        assertEquals(listOf("lunes", "ayer"), viewModel.uiState.value.overdueTasks.map { it.id })
+    }
+
+    @Test
+    fun `pasar a hoy mueve todas, las sube y se puede deshacer cada una a su dia`() = runTest {
+        tasks.insertTask(aTask(id = "ayer", date = DAY.minusDays(1)))
+        tasks.insertTask(aTask(id = "lunes", date = DAY.minusDays(4)))
+        val viewModel = createViewModel()
+        val effects = collectEffects(viewModel)
+
+        viewModel.moveOverdueToToday()
+
+        assertEquals(DAY, tasks.tasks.value.getValue("ayer").date)
+        assertEquals(DAY, tasks.tasks.value.getValue("lunes").date)
+        assertTrue(viewModel.uiState.value.overdueTasks.isEmpty())
+        assertTrue(log.calls.contains("pushTask(ayer)") && log.calls.contains("pushTask(lunes)"))
+        val undo = HomeUndo.MovedToToday(mapOf("lunes" to DAY.minusDays(4), "ayer" to DAY.minusDays(1)))
+        assertEquals(listOf(HomeEffect.OfferUndo("2 tareas pasadas a hoy", undo)), effects)
+
+        viewModel.undo(undo)
+
+        assertEquals(DAY.minusDays(1), tasks.tasks.value.getValue("ayer").date)
+        assertEquals(DAY.minusDays(4), tasks.tasks.value.getValue("lunes").date)
+    }
+
+    @Test
+    fun `la tarea rapida se guarda en el dia que se mira, de todo el dia y sin aviso`() = runTest {
+        val viewModel = createViewModel()
+        val effects = collectEffects(viewModel)
+        viewModel.onDaySelected(DAY.plusDays(2))
+
+        viewModel.addTaskInline("Comprar pilas")
+
+        val saved = tasks.tasks.value.values.single()
+        assertEquals("Comprar pilas", saved.title)
+        assertEquals(DAY.plusDays(2), saved.date)
+        assertTrue(saved.isAllDay)
+        assertEquals(emptyList<HomeEffect>(), effects)
+    }
+
+    @Test
+    fun `la tarea rapida sin titulo avisa y no guarda nada`() = runTest {
+        val viewModel = createViewModel()
+        val effects = collectEffects(viewModel)
+
+        viewModel.addTaskInline("   ")
+
+        assertTrue(tasks.tasks.value.isEmpty())
+        assertEquals(1, effects.filterIsInstance<HomeEffect.ShowSnackbar>().size)
     }
 
     // endregion

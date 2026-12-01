@@ -55,13 +55,17 @@ import com.syncro.presentation.onboarding.OnboardingScreen
 import com.syncro.presentation.onboarding.OnboardingViewModel
 import com.syncro.presentation.legal.LegalDocumentId
 import com.syncro.presentation.legal.LegalDocumentScreen
+import com.syncro.presentation.maildigest.MailDigestScreen
 import com.syncro.data.preferences.ThemeMode
 import androidx.compose.foundation.isSystemInDarkTheme
 import com.syncro.presentation.theme.SyncroTheme
 import com.syncro.presentation.theme.ThemeViewModel
 
 /** Pantallas que se abren "encima" de otra (entran por la derecha) y ocultan la barra inferior. */
-private val PAGE_ROUTES = setOf(AppScreen.NotesList.route, AppScreen.Settings.route, AppScreen.Legal.route, AppScreen.SavingsBudgets.route)
+private val PAGE_ROUTES = setOf(
+    AppScreen.NotesList.route, AppScreen.Settings.route, AppScreen.Legal.route, AppScreen.SavingsBudgets.route,
+    AppScreen.MailDigest.route
+)
 
 /** Ritmo de las transiciones de página (libreta) y de la barra inferior, que van a la vez. */
 private fun <T> pushSpec() = tween<T>(durationMillis = 400, easing = FastOutSlowInEasing)
@@ -108,6 +112,7 @@ fun MainScaffold(
                        currentRoute != AppScreen.Settings.route &&
                        currentRoute != AppScreen.Legal.route &&
                        currentRoute != AppScreen.SavingsBudgets.route &&
+                       currentRoute != AppScreen.MailDigest.route &&
                        currentRoute != AppScreen.Onboarding.route
     // Mientras la barra se oculta con animación, sigue marcando la sección de la que se viene
     var lastBottomRoute by remember { mutableStateOf(currentRoute) }
@@ -291,8 +296,19 @@ fun MainScaffold(
                              openQuickTask = addTask && session is SessionState.LoggedIn,
                              onQuickTaskOpened = onAddTaskOpened,
                              onNavigateToNotes = { navController.navigate(AppScreen.NotesList.route) },
-                             onNavigateToSavings = { navigateToTab(AppScreen.Savings) }
+                             onNavigateToSavings = { navigateToTab(AppScreen.Savings) },
+                             onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) }
                          )
+                    }
+                    // Resumen del correo: una página encima de Inicio o de Ajustes
+                    composable(
+                        AppScreen.MailDigest.route,
+                        enterTransition = { slideInHorizontally(pushSpec()) { it } },
+                        popExitTransition = { slideOutHorizontally(pushSpec()) { it } }
+                    ) {
+                        ReadableWidth {
+                            MailDigestScreen(onBack = { navController.popBackStack() })
+                        }
                     }
                     // La libreta es una página "encima" de Inicio: entra por la derecha y sale por ella
                     composable(
@@ -317,7 +333,8 @@ fun MainScaffold(
                                 onOpenOnboarding = {
                                     onboardingViewModel.restart()
                                     navController.navigate(AppScreen.Onboarding.route)
-                                }
+                                },
+                                onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) }
                             )
                         }
                     }

@@ -7,6 +7,7 @@ import com.syncro.domain.model.paydayIn
 import com.syncro.domain.repository.DailyFocusRepository
 import com.syncro.domain.repository.SettingsRepository
 import com.syncro.domain.repository.UserRepository
+import com.syncro.maildigest.domain.usecase.GetDailyMailDigestUseCase
 import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.LocalDate
@@ -22,6 +23,7 @@ class GetDailyDigestUseCase @Inject constructor(
     private val userRepository: UserRepository,
     private val focusRepository: DailyFocusRepository,
     private val settingsRepository: SettingsRepository,
+    private val getMailDigest: GetDailyMailDigestUseCase,
     private val clock: Clock
 ) {
     suspend operator fun invoke(moment: DigestMoment): DailyDigest? {
@@ -42,7 +44,9 @@ class GetDailyDigestUseCase @Inject constructor(
             offerFocus = assistant.focusEnabled && focusRepository.getFocus(today).first() == null,
             offerLeftovers = assistant.leftoversEnabled,
             warnDayLoad = assistant.dayLoadEnabled,
-            isPayday = assistant.paydayDay?.let { paydayIn(YearMonth.from(today), it) == today } == true
+            isPayday = assistant.paydayDay?.let { paydayIn(YearMonth.from(today), it) == today } == true,
+            // El correo de la noche ya se ha visto: solo se resume por la mañana
+            mail = if (moment == DigestMoment.MORNING) getMailDigest() else null
         )
     }
 }

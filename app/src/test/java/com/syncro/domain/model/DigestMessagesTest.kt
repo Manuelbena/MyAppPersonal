@@ -1,5 +1,6 @@
 package com.syncro.domain.model
 
+import com.syncro.maildigest.domain.model.MailDigest
 import com.syncro.testutil.DAY
 import com.syncro.testutil.aTask
 import com.syncro.testutil.anEvent
@@ -28,6 +29,21 @@ class DigestMessagesTest {
     ) = DailyDigest(moment, DAY, firstName, tasks, events, tomorrowTasks, tomorrowEvents)
 
     // region Mañana
+
+    @Test
+    fun `el correo va como una linea antes del toca y solo si llego algo`() {
+        val mail = MailDigest(important = emptyList(), toKnow = emptyList(), ignoredCount = 2, summary = "2 promos")
+        val tasks = listOf(aTask(id = "1", title = "Uno"), aTask(id = "2", title = "Dos"))
+        val message = digest(DigestMoment.MORNING, tasks = tasks).copy(mail = mail).toMessage()
+
+        val mailAt = message.lines.indexOf("📬 Correo: 2 promos")
+        assertTrue(mailAt >= 0)
+        assertTrue(message.lines.last().startsWith("👉"))
+        assertEquals(message.lines.size - 2, mailAt)
+
+        val empty = MailDigest(emptyList(), emptyList(), 0, "Nada nuevo")
+        assertFalse(digest(DigestMoment.MORNING).copy(mail = empty).toMessage().lines.any { it.startsWith("📬") })
+    }
 
     @Test
     fun `el dia de nomina el aviso de la manana lo anuncia y lleva al chat`() {

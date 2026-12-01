@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
@@ -19,13 +20,14 @@ import com.syncro.presentation.home.components.DayTimeline
 import com.syncro.presentation.home.components.EventCard
 import com.syncro.presentation.home.components.NowIndicator
 import com.syncro.presentation.home.components.QuickTaskContent
-import com.syncro.presentation.home.components.TasksCard
+import com.syncro.presentation.home.components.DayTasks
 import com.syncro.presentation.home.components.TaskRow
 import com.syncro.testutil.DAY
 import com.syncro.testutil.aTask
 import com.syncro.testutil.anEvent
 import com.syncro.testutil.at
 import org.junit.Assert.assertEquals
+import com.syncro.domain.model.SyncroItem
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -161,20 +163,57 @@ class TimelineComponentsTest {
     }
 
     @Test
-    fun `la tarjeta de tareas pone las pendientes primero y cuenta las hechas`() {
+    fun `las tareas ponen las pendientes primero y recogen las hechas, que se pueden desmarcar`() {
+        var toggled: SyncroItem.Task? = null
+        var opened: SyncroItem.Task? = null
         compose.setContent {
-            TasksCard(
+            DayTasks(
                 tasks = listOf(aTask(id = "1", title = "Hecha", isCompleted = true), aTask(id = "2", title = "Pendiente")),
-                onToggle = {},
-                onClick = {}
+                onToggle = { toggled = it },
+                onClick = { opened = it }
             )
         }
 
-        compose.onNodeWithText("✅ Tareas").assertIsDisplayed()
-        compose.onNodeWithText("1/2").assertIsDisplayed()
+        compose.onNodeWithText("Tareas").assertIsDisplayed()
+        compose.onNodeWithText("1 de 2").assertIsDisplayed()
+        // Las hechas no estorban: recogidas hasta que se despliegan, y debajo de las pendientes
+        compose.onNodeWithText("Hecha").assertDoesNotExist()
+        compose.onNodeWithText("Hechas (1)").performClick()
         val pendingTop = compose.onNodeWithText("Pendiente").fetchSemanticsNode().boundsInRoot.top
         val doneTop = compose.onNodeWithText("Hecha").fetchSemanticsNode().boundsInRoot.top
         assertTrue(pendingTop < doneTop)
+
+        compose.onNodeWithContentDescription("Marcar como pendiente").performClick()
+        assertEquals("1", toggled?.id)
+        compose.onNodeWithText("Pendiente").performClick()
+        assertEquals("2", opened?.id)
+    }
+
+    @Test
+    fun `con todo hecho lo celebra y enseña la racha`() {
+        compose.setContent {
+            DayTasks(tasks = listOf(aTask(title = "Hecha", isCompleted = true)), onToggle = {}, onClick = {}, streak = 3)
+        }
+
+        compose.onNodeWithText("¡Todo hecho! 🎉").assertIsDisplayed()
+        compose.onNodeWithText("🔥 3 días").assertIsDisplayed()
+    }
+
+    @Test
+    fun `añadir tarea desde la lista guarda con intro y deja el campo para otra`() {
+        val added = mutableListOf<String>()
+        compose.setContent {
+            DayTasks(tasks = emptyList(), onToggle = {}, onClick = {}, onAddTask = { added += it })
+        }
+
+        compose.onNodeWithText("Ninguna por ahora").assertIsDisplayed()
+        compose.onNodeWithText("Añadir tarea").performClick()
+        compose.onNodeWithText("¿Qué tienes que hacer?").performTextInput("  Comprar pilas ")
+        compose.onNodeWithText("  Comprar pilas ").performImeAction()
+        // Listo para la siguiente sin volver a tocar
+        compose.onNodeWithText("¿Qué tienes que hacer?").assertIsDisplayed()
+
+        assertEquals(listOf("Comprar pilas"), added)
     }
 
     @Test

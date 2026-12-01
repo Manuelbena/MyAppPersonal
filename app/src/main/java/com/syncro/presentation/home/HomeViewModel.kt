@@ -20,6 +20,12 @@ import com.syncro.domain.model.dayWindow
 import com.syncro.domain.model.STREAK_LOOKBACK_DAYS
 import com.syncro.domain.model.taskStreak
 import com.syncro.domain.usecase.GetSettingsUseCase
+import com.syncro.domain.usecase.MoveTasksUseCase
+import com.syncro.domain.model.WorkoutSummary
+import com.syncro.domain.model.workoutSummary
+import com.syncro.domain.model.weekStartOf
+import com.syncro.domain.model.WORKOUT_STREAK_LOOKBACK_WEEKS
+import com.syncro.domain.usecase.ObserveOverdueTasksUseCase
 import com.syncro.domain.model.Recurrence
 import com.syncro.domain.model.RepeatScope
 import com.syncro.domain.model.Quote
@@ -97,6 +103,10 @@ data class HomeUiState(
     val dayWindow: DayWindow = DigestSettings().dayWindow,
     /** Días seguidos con todas las tareas hechas (ver `taskStreak`). */
     val streak: Int = 0,
+    /** Tareas de días anteriores sin hacer (ver [ObserveOverdueTasksUseCase]); vacía si se quitó en Ajustes > Inicio. */
+    val overdueTasks: List<SyncroItem.Task> = emptyList(),
+    /** Los entrenos de esta semana y la racha de semanas entrenando; null sin ningún entreno apuntado. */
+    val workouts: WorkoutSummary? = null,
     /**
      * Si ya llegó todo lo que se pinta (día, tarjetas, ajustes, notas…). Hasta entonces se ve el
      * esqueleto de carga, para que la pantalla no salga a trozos y luego cambie.
@@ -155,6 +165,8 @@ sealed interface HomeUndo {
     data class DeletedEvent(val eventId: String) : HomeUndo
     data class DeletedNote(val note: SyncroItem.Note) : HomeUndo
     data class CompletedTask(val taskId: String) : HomeUndo
+    /** Tareas atrasadas pasadas a hoy: deshacer las devuelve a su día ([originalDates]: id → día). */
+    data class MovedToToday(val originalDates: Map<String, LocalDate>) : HomeUndo
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -188,7 +200,9 @@ class HomeViewModel @Inject constructor(
     observeHomeSavingsUseCase: ObserveHomeSavingsUseCase,
     private val generateRepeatsUseCase: GenerateRepeatsUseCase,
     private val saveEventExpenseUseCase: SaveEventExpenseUseCase,
-    getSettingsUseCase: GetSettingsUseCase
+    getSettingsUseCase: GetSettingsUseCase,
+    observeOverdueTasksUseCase: ObserveOverdueTasksUseCase,
+    private val moveTasksUseCase: MoveTasksUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState(today = LocalDate.now(clock)))
@@ -289,6 +303,27 @@ class HomeViewModel @Inject constructor(
                 getTasksInRangeUseCase(today.minusDays(STREAK_LOOKBACK_DAYS), today).map { taskStreak(it, today) }
             }
             .onEach { streak -> _uiState.update { it.copy(streak = streak) }; markLoaded(HomeSource.STREAK) }
+            .launchIn(viewModelScope)
+
+        // Tareas atrasadas (de días anteriores sin hacer): al cambiar de día las de ayer pasan a serlo
+        _uiState
+            .map { it.today }
+            .distinctUntilChanged()
+            .flatMapLatest { today -> observeOverdueTasksUseCase(today) }
+            .onEach { overdue -> _uiState.update { it.copy(overdueTasks = overdue) }; markLoaded(HomeSource.OVERDUE) }
+            .launchIn(viewModelScope)
+
+        // Entrenos (eventos de Deporte): los de esta semana y la racha de semanas seguidas entrenando
+        _uiState
+            .map { it.today }
+            .distinctUntilChanged()
+            .flatMapLatest { today ->
+                val from = weekStartOf(today).minusWeeks(WORKOUT_STREAK_LOOKBACK_WEEKS)
+                // Hasta el domingo: los apuntados para el resto de la semana también cuentan como previstos
+                val to = weekStartOf(today).plusDays(6)
+                getEventsInRangeUseCase(from, to).map { workoutSummary(it, today) }
+            }
+            .onEach { workouts -> _uiState.update { it.copy(workouts = workouts) }; markLoaded(HomeSource.WORKOUTS) }
             .launchIn(viewModelScope)
 
         // Puntos de la tira de la semana: las mismas semanas que muestra, rehechas al cambiar de día
@@ -595,9 +630,44 @@ class HomeViewModel @Inject constructor(
                     toggleTaskCompletionUseCase(action.taskId)
                     true
                 }
+                is HomeUndo.MovedToToday -> {
+                    // Cada una a su día: las de ayer a ayer, las de la semana pasada a su día
+                    action.originalDates.entries
+                        .groupBy({ it.value }, { it.key })
+                        .forEach { (date, ids) -> moveTasksUseCase(ids, date) }
+                    true
+                }
             }
             // Otra sincronización subió el borrado antes de pulsar: ya está borrado en Google
             if (!undone) _effect.send(HomeEffect.ShowSnackbar("Ya se había borrado en Google"))
+        }
+    }
+
+    /**
+     * "Pasar a hoy" de las tareas atrasadas: todas a hoy (con su hora), con "Deshacer" por si se
+     * pulsó sin querer. Se suben a Google al momento, como desde el chat del asistente.
+     */
+    fun moveOverdueToToday() {
+        val overdue = _uiState.value.overdueTasks
+        if (overdue.isEmpty()) return
+        val today = _uiState.value.today
+        viewModelScope.launch {
+            moveTasksUseCase(overdue.map { it.id }, today)
+            val message = if (overdue.size == 1) "Tarea pasada a hoy" else "${overdue.size} tareas pasadas a hoy"
+            _effect.send(HomeEffect.OfferUndo(message, HomeUndo.MovedToToday(overdue.associate { it.id to it.date })))
+        }
+    }
+
+    /**
+     * La tarea rápida desde la última fila de la lista: solo el título y para el día que se está
+     * mirando (como las de la hoja de tarea nueva, a las 00:00 = todo el día). Sin aviso al guardar:
+     * aparece en la lista al instante. Solo avisa si falla.
+     */
+    fun addTaskInline(title: String) {
+        val date = _uiState.value.selectedDate
+        viewModelScope.launch {
+            saveTaskUseCase(title = title, description = "", date = date, time = LocalTime.MIDNIGHT)
+                .onFailure { _effect.send(HomeEffect.ShowSnackbar(it.message ?: "No se pudo guardar la tarea")) }
         }
     }
 
@@ -645,4 +715,4 @@ class HomeViewModel @Inject constructor(
 }
 
 /** Todo lo que tiene que haber llegado para enseñar Inicio (Room y DataStore, sin red). */
-private enum class HomeSource { USER, QUOTE, TIMELINE, FOCUS, SAVINGS, HOME_SETTINGS, DAY_WINDOW, STREAK, DAY_MARKS, NOTES }
+private enum class HomeSource { USER, QUOTE, TIMELINE, FOCUS, SAVINGS, HOME_SETTINGS, DAY_WINDOW, STREAK, DAY_MARKS, NOTES, OVERDUE, WORKOUTS }
