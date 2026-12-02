@@ -137,4 +137,6 @@ dependencies {
 
     // Autenticación con OAuth2 para las APIs
     implementation("com.google.auth:google-auth-library-oauth2-http:1.23.0")
+    // Leer el texto de la foto de un ticket en el propio móvil (modelo incluido en la app: sin red ni coste)
+    implementation("com.google.mlkit:text-recognition:16.0.1")
 }

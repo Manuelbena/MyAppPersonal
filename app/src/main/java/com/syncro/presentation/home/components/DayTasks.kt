@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +31,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.runtime.key
+import com.syncro.presentation.components.SwipeAction
+import com.syncro.presentation.components.SwipeActions
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -53,6 +59,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.syncro.domain.model.SyncroItem
+import com.syncro.domain.model.isSelfCare
 import com.syncro.presentation.components.SubtaskProgress
 import com.syncro.presentation.components.toDisplayTime
 import com.syncro.presentation.theme.Emerald500
@@ -72,7 +79,9 @@ fun DayTasks(
     // Días seguidos con todo hecho; se enseña desde 2 (uno solo aún no es racha)
     streak: Int = 0,
     // "＋ Añadir tarea" al final: se escribe el título y se guarda con Intro. Null = sin esa fila
-    onAddTask: ((String) -> Unit)? = null
+    onAddTask: ((String) -> Unit)? = null,
+    // Deslizar a la derecha la borra (a la izquierda la marca); null = sin deslizar
+    onDelete: ((SyncroItem.Task) -> Unit)? = null
 ) {
     if (tasks.isEmpty() && onAddTask == null) return
     val accent = Emerald500
@@ -124,15 +133,44 @@ fun DayTasks(
             )
         }
 
-        pending.forEachIndexed { index, task ->
+        // Los hábitos de cuidado (agua, estirar, creatina…) van aparte, en "Cuidarme"
+        val (selfCare, others) = pending.partition { it.isSelfCare }
+        others.forEachIndexed { index, task ->
             if (index > 0) TaskDivider()
-            TaskRow(task, accent, onToggle, onClick)
+            SwipeableTaskRow(task, accent, onToggle, onClick, onDelete)
         }
 
         // Justo después de las pendientes: donde iría la tarea nueva
         if (onAddTask != null) {
-            if (pending.isNotEmpty()) TaskDivider()
+            if (others.isNotEmpty()) TaskDivider()
             AddTaskRow(accent, onAddTask)
+        }
+
+        if (selfCare.isNotEmpty()) {
+            val allSelfCare = tasks.filter { it.isSelfCare }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    "🌿 Cuidarme",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "${allSelfCare.count { it.isCompleted }} de ${allSelfCare.size}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            selfCare.forEachIndexed { index, task ->
+                if (index > 0) TaskDivider()
+                SwipeableTaskRow(task, accent, onToggle, onClick, onDelete)
+            }
         }
 
         if (done.isNotEmpty()) {
@@ -164,7 +202,7 @@ fun DayTasks(
                 exit = shrinkVertically() + fadeOut()
             ) {
                 Column {
-                    done.forEach { task -> TaskRow(task, accent, onToggle, onClick) }
+                    done.forEach { task -> SwipeableTaskRow(task, accent, onToggle, onClick, onDelete) }
                 }
             }
         }
@@ -301,3 +339,38 @@ private fun TaskDivider() {
 
 /** Una racha de un día no dice nada: se enseña a partir de dos. */
 private const val MIN_STREAK_SHOWN = 2
+
+/**
+ * Una tarea con los atajos de deslizar: a la derecha se borra (con "Deshacer" en Inicio) y a la
+ * izquierda se marca hecha o pendiente. Sin [onDelete], la fila de siempre.
+ */
+@Composable
+private fun SwipeableTaskRow(
+    task: SyncroItem.Task,
+    accent: androidx.compose.ui.graphics.Color,
+    onToggle: (SyncroItem.Task) -> Unit,
+    onClick: (SyncroItem.Task) -> Unit,
+    onDelete: ((SyncroItem.Task) -> Unit)?
+) {
+    if (onDelete == null) {
+        TaskRow(task, accent, onToggle, onClick)
+        return
+    }
+    key(task.id) {
+        SwipeActions(
+            onSwipeRight = SwipeAction(Icons.Rounded.Delete, "Eliminar", MaterialTheme.colorScheme.error, removesItem = true) { onDelete(task) },
+            onSwipeLeft = SwipeAction(
+                if (task.isCompleted) Icons.Rounded.RestartAlt else Icons.Rounded.CheckCircle,
+                if (task.isCompleted) "Pendiente" else "Hecha",
+                accent,
+                removesItem = false
+            ) { onToggle(task) },
+            shape = androidx.compose.ui.graphics.RectangleShape
+        ) {
+            // Fondo propio: si no, al deslizar se vería a través lo que asoma debajo
+            Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+                TaskRow(task, accent, onToggle, onClick)
+            }
+        }
+    }
+}

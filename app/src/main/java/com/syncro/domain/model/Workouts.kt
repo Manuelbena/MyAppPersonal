@@ -16,6 +16,9 @@ import java.time.temporal.TemporalAdjusters
 /** La categoría de los entrenos (la misma de las sugerencias por título y los avisos por categoría). */
 const val SPORT_CATEGORY = "Deporte"
 
+/** Su color (el de la categoría en el formulario y al bajar de Google), para los eventos que crea un entreno. */
+val SPORT_CATEGORY_COLOR = ArgbColor(0xFFEC4899)
+
 /** Hasta dónde se mira hacia atrás para la racha; una más larga se muestra como este número. */
 const val WORKOUT_STREAK_LOOKBACK_WEEKS = 26L
 
@@ -33,7 +36,9 @@ data class WorkoutSummary(
     val plannedThisWeek: Int,
     val streakWeeks: Int,
     /** El próximo entreno apuntado sin hacer, de hoy en adelante (para decir cuándo toca). */
-    val next: SyncroItem.Event?
+    val next: SyncroItem.Event?,
+    /** El título que más se repite en los entrenos ("Gimnasio"), para proponerlo en un hueco libre. */
+    val usualTitle: String = SPORT_CATEGORY
 )
 
 /**
@@ -67,7 +72,8 @@ fun workoutSummary(events: List<SyncroItem.Event>, today: LocalDate): WorkoutSum
         streakWeeks = streak,
         next = workouts
             .filter { !it.isCompleted && !it.date.isBefore(today) }
-            .minWithOrNull(compareBy({ it.date }, { it.startTime }))
+            .minWithOrNull(compareBy({ it.date }, { it.startTime })),
+        usualTitle = workouts.groupingBy { it.title.trim() }.eachCount().maxByOrNull { it.value }?.key ?: SPORT_CATEGORY
     )
 }
 

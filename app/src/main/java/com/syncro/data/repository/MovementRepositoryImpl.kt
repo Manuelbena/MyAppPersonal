@@ -23,6 +23,8 @@ class MovementRepositoryImpl @Inject constructor(
 
     override suspend fun getAllMovements(): List<Movement> = dao.getAll().mapNotNull { it.toDomain() }
 
+    override fun observeAllMovements(): Flow<List<Movement>> = dao.observeAll().map { entities -> entities.mapNotNull { it.toDomain() } }
+
     override suspend fun insertMovement(movement: Movement) {
         require(movement.id.isNotBlank()) { "El movimiento necesita un id" }
         dao.insertMovement(

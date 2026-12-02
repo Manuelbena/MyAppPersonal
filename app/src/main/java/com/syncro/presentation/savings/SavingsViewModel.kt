@@ -47,6 +47,7 @@ class SavingsViewModel @Inject constructor(
     private val saveAccountUseCase: SaveSavingsAccountUseCase,
     private val deleteAccountUseCase: DeleteSavingsAccountUseCase,
     observeTargetsUseCase: ObserveSavingsTargetsUseCase,
+    observeRecurringChargesUseCase: com.syncro.domain.usecase.ObserveRecurringChargesUseCase,
     private val saveTargetUseCase: SaveSavingsTargetUseCase,
     private val deleteTargetUseCase: DeleteSavingsTargetUseCase,
     private val clock: Clock
@@ -145,6 +146,10 @@ class SavingsViewModel @Inject constructor(
     /** Los objetivos con lo apartado hasta hoy para cada uno (de todas las cuentas). */
     val targets: StateFlow<List<SavingsTargetProgress>> = observeTargetsUseCase()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /** Lo que se paga cada mes (suscripciones, recibos y lo que se repite sin marcar), de todas las cuentas. */
+    val recurringCharges: StateFlow<com.syncro.domain.model.RecurringCharges?> = observeRecurringChargesUseCase()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /** Crea un objetivo (sin [id]) o lo cambia. */
     fun saveTarget(name: String, targetCents: Long, emoji: String, id: String? = null) {

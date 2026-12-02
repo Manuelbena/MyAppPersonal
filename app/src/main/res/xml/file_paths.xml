@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Lo único que la app comparte como archivo: las imágenes de los tickets, en la caché -->
+<!-- Archivos de la caché que la app pasa a otras apps: las imágenes de los tickets que se comparten y la foto que hace la cámara -->
 <paths>
     <cache-path name="tickets" path="tickets/" />
+    <!-- La foto de un ticket que se hace para leerlo (no se comparte: solo la usa la cámara) -->
+    <cache-path name="receipts" path="receipts/" />
 </paths>

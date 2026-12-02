@@ -19,7 +19,7 @@ object LegalInfo {
     const val OWNER_ADDRESS = "14900 Lucena (Córdoba), España"
     const val CONTACT_EMAIL = "appsyncro2026@gmail.com"
     /** Fecha de la última revisión de los textos; cambiarla al modificarlos. */
-    const val LAST_UPDATED = "1 de diciembre de 2026"
+    const val LAST_UPDATED = "2 de diciembre de 2026"
 
     val isComplete: Boolean
         get() = listOf(OWNER_NAME, OWNER_ADDRESS, CONTACT_EMAIL).none { it.startsWith("[") }
@@ -94,8 +94,11 @@ private val privacyPolicy = LegalDocument(
                 "• Tareas de Google Tasks: título, notas, fecha, hora (solo en la app) y si están hechas.",
                 "• Notas: solo se guardan en tu móvil; no se sincronizan con Google ni con ningún otro servicio.",
                 "• Ingresos, gastos y presupuestos (sección Ahorros): importe, tipo, categoría, fecha, nota, si se repite cada mes, el límite mensual que pongas a cada categoría , las cuentas de ahorro que crees (nombre y color) y tus objetivos de ahorro (nombre, emoji e importe). Los apuntas tú; solo se guardan en tu móvil, no se sincronizan con Google ni con ningún otro servicio y la app no se conecta a tu banco.",
+                "• Entrenos: las rutinas que creas (nombre, ejercicios, series, kg, repeticiones y descanso) y los entrenos que apuntas (fecha, hora de inicio y fin y los kg y repeticiones de cada serie). Solo se guardan en tu móvil y no se sincronizan con ningún servicio; a Google Calendar solo llega, como cualquier otro evento, el evento de Deporte que la app marca como hecho (o crea ya hecho, con su título y su hora) al terminar un entreno.",
                 "• Repeticiones y avisos: la regla de las tareas y eventos que se repiten (cada día, semana, mes o año) y la hora a la que quieres que te avise la app. Se guardan solo en tu móvil; a Google le llega cada repetición como un evento o tarea normal.",
                 "• Resumen del correo, solo si lo activas: de los avisos que muestran en tu móvil las apps de correo que elijas (Gmail y, si las activas, Outlook o Samsung Email), el nombre del remitente, el asunto, el fragmento que se ve en el aviso, la hora y la app. La app no lee el correo completo, no entra en tu cuenta de correo y no usa ninguna API de Google para ello. Android da a la app acceso a todos los avisos del móvil, pero la app ignora sin guardar nada los que no son de esas apps de correo.",
+                "• Lo que escribes o dictas al asistente: la frase y su respuesta se guardan en tu móvil una semana. La app la entiende con reglas propias en el móvil (sin inteligencia artificial en la nube ni servidores); si dictas, el reconocimiento de voz lo hace el servicio de voz de tu móvil (normalmente el de Google, sin conexión si tienes el idioma descargado), y la app solo recibe el texto.",
+                "• Fotos de tickets, solo si usas \"Leer un ticket\" en Ahorros: la foto se lee en el móvil con el reconocimiento de texto de ML Kit de Google, que va dentro de la app; ni la foto ni su texto salen del móvil y la foto solo queda en la caché de la app hasta la siguiente.",
                 "• Uso de la app en el móvil: tus respuestas al asistente, las prioridades que eliges cada día, tus ajustes (horarios de los avisos, día de cobro de la nómina si lo indicas, tema, lo que eliges en la guía de inicio) y si has dado permiso de notificaciones."
             )
         ),
@@ -106,6 +109,7 @@ private val privacyPolicy = LegalDocument(
                 "• Enviarte, si lo activas, los avisos diarios de la mañana y de la noche, que se generan en el móvil a partir de los datos guardados en él.",
                 "• Avisarte de una tarea o un evento a la hora que elijas, con una notificación que se programa en el móvil.",
                 "• Que el asistente te proponga qué hacer con las tareas pendientes, te pregunte por tus prioridades, te avise si un presupuesto va justo y te sugiera cómo repartir la nómina (regla 50/30/20), también calculado en el móvil.",
+                "• Que el asistente apunte, mueva o te conteste lo que le escribes o dictas (nada se guarda sin que lo confirmes), te diga cuánto pagas al mes en suscripciones y cargos fijos, te proponga repartir la semana cuando un día va a tope y te pregunte cómo vas con lo que se acerca, todo calculado en el móvil.",
                 "• Si activas el Resumen del correo, clasificar en el móvil, con reglas de palabras clave (sin inteligencia artificial ni servicios externos), los correos de las últimas 24 horas en importantes, para saber y promociones, y mostrarte el resumen en Inicio y en el aviso de la mañana.",
                 "• Mostrar lo que te queda del día en el widget de la pantalla de inicio, si lo añades. Ten en cuenta que el widget se ve sin desbloquear la app.",
                 "No se crean perfiles, no se toman decisiones automatizadas con efectos jurídicos sobre ti y no se usan tus datos con fines publicitarios."
@@ -123,10 +127,11 @@ private val privacyPolicy = LegalDocument(
             listOf(
                 "Solo con Google, que es quien presta el inicio de sesión y los servicios de Calendar y Tasks, y con quien ya tienes una relación como usuario. Google trata esos datos según su propia política de privacidad (policies.google.com/privacy).",
                 "Versiones nuevas: para avisarte en el chat del asistente de que hay una versión nueva, la app pregunta a Google Play, la tienda desde la que la instalaste, si la tiene. Esa consulta la gestiona Google Play en tu móvil; no incluye tus tareas, eventos, notas ni movimientos, y el titular de la app no recibe nada.",
+                "ML Kit: el reconocimiento de texto de los tickets es de Google y funciona en el móvil. Según Google, ML Kit puede enviar a Google datos técnicos de uso y rendimiento (por ejemplo, el modelo del móvil y si la lectura funcionó) para mejorar el servicio; nunca la foto ni el texto leído.",
                 "Google puede tratar datos fuera del Espacio Económico Europeo, con las garantías que recoge su política, como el Marco de Privacidad de Datos UE-EE. UU. y las cláusulas contractuales tipo de la Comisión Europea.",
                 "Tickets y resúmenes: si compartes el ticket de un ingreso o gasto o el resumen de un mes, se crea una imagen con sus datos en el almacenamiento temporal de la app y se envía solo a la app que elijas en el menú de compartir de Android (por ejemplo WhatsApp o el correo), que la tratará según su propia política. La app no la envía a ningún otro sitio.",
                 "Exportaciones y copias: si exportas tus ingresos y gastos o haces una copia de seguridad, el archivo se guarda solo donde tú elijas (tu móvil, Google Drive u otro servicio que tengas instalado), que lo tratará según su propia política. Restaurar una copia solo lee el archivo que elijas.",
-                "Copias de seguridad: si tienes activada la copia de seguridad de Android, el sistema puede incluir los datos de la app (entre ellos las notas, los ingresos y gastos y la sesión) en la copia de tu cuenta de Google; los ajustes de la app y los datos del Resumen del correo no se copian. Puedes desactivarla en los ajustes del móvil."
+                "Copias de seguridad: si tienes activada la copia de seguridad de Android, el sistema puede incluir los datos de la app (entre ellos las notas, los ingresos y gastos, los entrenos y la sesión) en la copia de tu cuenta de Google; los ajustes de la app y los datos del Resumen del correo no se copian. Puedes desactivarla en los ajustes del móvil."
             )
         ),
         LegalSection(
@@ -153,7 +158,7 @@ private val privacyPolicy = LegalDocument(
         LegalSection(
             "Cuánto tiempo se guardan",
             listOf(
-                "• En tu móvil, mientras uses la app. Al cerrar sesión se borran del móvil tus tareas, eventos, notas, ingresos y gastos, cuentas de ahorro, repeticiones, el chat del asistente y las prioridades (la app te avisa antes de lo que no se podrá recuperar, como las notas o los ingresos y gastos). Al desinstalar la app, Android borra todos sus datos.",
+                "• En tu móvil, mientras uses la app. Al cerrar sesión se borran del móvil tus tareas, eventos, notas, ingresos y gastos, cuentas de ahorro, rutinas y entrenos, repeticiones, el chat del asistente y las prioridades (la app te avisa antes de lo que no se podrá recuperar, como las notas o los ingresos y gastos). Al desinstalar la app, Android borra todos sus datos.",
                 "• Los correos del Resumen del correo, como mucho 48 horas: se borran solos, al desactivar la función, al cerrar sesión y al desinstalar la app.",
                 "• En tu cuenta de Google, tus eventos y tareas siguen allí hasta que los borres, según las condiciones de Google."
             )
@@ -163,7 +168,7 @@ private val privacyPolicy = LegalDocument(
             listOf(
                 "Puedes ejercer tus derechos de acceso, rectificación, supresión, oposición, limitación del tratamiento y portabilidad. Como tus datos están en tu móvil y en tu cuenta de Google, la mayoría los controlas directamente:",
                 "• Ver, corregir o borrar tus tareas, eventos, notas, ingresos y gastos desde la propia app, o tus eventos y tareas desde Google Calendar y Google Tasks.",
-                "• Llevarte tus datos (portabilidad): en Ajustes > Tus datos puedes exportar tus ingresos y gastos (CSV) y hacer una copia de tus notas, cuentas de ahorro, ingresos, gastos y presupuestos.",
+                "• Llevarte tus datos (portabilidad): en Ajustes > Tus datos puedes exportar tus ingresos y gastos (CSV) y hacer una copia de tus notas, cuentas de ahorro, ingresos, gastos, presupuestos, rutinas y entrenos.",
                 "• Borrar los datos del móvil cerrando sesión (Ajustes > Cuenta) o desinstalando la app.",
                 "• Retirar el acceso de ${LegalInfo.APP_NAME} a tu cuenta de Google en myaccount.google.com/permissions.",
                 "• Retirar el permiso de notificaciones en Ajustes > Notificaciones o en los ajustes del móvil.",
@@ -233,7 +238,7 @@ private val termsOfUse = LegalDocument(
         LegalSection(
             "Tus datos y copias",
             listOf(
-                "Tus tareas y eventos se guardan en tu cuenta de Google. Las notas, los ingresos y gastos, las cuentas de ahorro y las reglas de repetición solo se guardan en tu móvil: se pierden si cierras sesión, desinstalas la app o pierdes el móvil, salvo que hayas hecho una copia en Ajustes > Tus datos. Te recomendamos hacer copias de vez en cuando. El tratamiento de tus datos se explica en la Política de privacidad."
+                "Tus tareas y eventos se guardan en tu cuenta de Google. Las notas, los ingresos y gastos, las cuentas de ahorro, las rutinas y entrenos y las reglas de repetición solo se guardan en tu móvil: se pierden si cierras sesión, desinstalas la app o pierdes el móvil, salvo que hayas hecho una copia en Ajustes > Tus datos. Te recomendamos hacer copias de vez en cuando. El tratamiento de tus datos se explica en la Política de privacidad."
             )
         ),
         LegalSection(

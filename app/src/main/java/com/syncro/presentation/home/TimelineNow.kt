@@ -88,3 +88,42 @@ fun dayBoundaryIndices(events: List<SyncroItem.Event>, day: LocalDate, window: D
         .let { if (it == -1) events.size else it }
     return startIndex to maxOf(startIndex, endIndex)
 }
+
+/** Paso al arrastrar un evento: se coloca en horas "redondas" (las 18:00, 18:15, 18:30…). */
+const val MOVE_STEP_MINUTES = 15
+
+/**
+ * La hora que corresponde a la altura [y] del timeline, al revés que [nowLineY]: entre dos
+ * [anchors] se interpola (así soltar un evento encima de otro lo pone a esa hora de aquel), y por
+ * encima de la primera o por debajo de la última se sigue a [pxPerMinute]. Sin anclas, null.
+ */
+fun minuteAtY(anchors: List<TimeAnchor>, y: Float, pxPerMinute: Float): Float? {
+    val ordered = mutableListOf<TimeAnchor>()
+    anchors.forEach { anchor ->
+        val last = ordered.lastOrNull()
+        if (last == null || (anchor.minute >= last.minute && anchor.y >= last.y)) ordered += anchor
+    }
+    if (ordered.isEmpty()) return null
+    val first = ordered.first()
+    val last = ordered.last()
+    if (y <= first.y) return first.minute - (first.y - y) / pxPerMinute
+    if (y >= last.y) return last.minute + (y - last.y) / pxPerMinute
+    ordered.zipWithNext().forEach { (a, b) ->
+        if (y <= b.y) {
+            val height = b.y - a.y
+            return if (height == 0f) b.minute.toFloat() else a.minute + (b.minute - a.minute) * (y - a.y) / height
+        }
+    }
+    return last.minute.toFloat()
+}
+
+/**
+ * La hora de inicio al soltar un evento a la altura de [minute] (ver [minuteAtY]):
+ * [minute] redondeado a [MOVE_STEP_MINUTES] y dentro del día (empieza como pronto a las 00:00 y
+ * como tarde a las 23:45; lo que dura se conserva, así que puede terminar al día siguiente).
+ */
+fun movedStart(minute: Float): LocalTime {
+    val lastStart = MINUTES_PER_DAY - MOVE_STEP_MINUTES
+    val snapped = (Math.round(minute / MOVE_STEP_MINUTES) * MOVE_STEP_MINUTES).coerceIn(0, lastStart)
+    return LocalTime.of(snapped / 60, snapped % 60)
+}

@@ -116,11 +116,26 @@ val MIGRATION_18_19 = object : Migration(18, 19) {
 }
 
 /**
+ * Entrenos (solo locales): las rutinas del usuario y los entrenos, cada uno con sus ejercicios
+ * (las series van como texto en cada ejercicio). Todo vacío al migrar.
+ */
+val MIGRATION_19_20 = object : Migration(19, 20) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS `workout_routines` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `position` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `routine_exercises` (`id` TEXT NOT NULL, `routineId` TEXT NOT NULL, `position` INTEGER NOT NULL, `name` TEXT NOT NULL, `restSeconds` INTEGER NOT NULL, `note` TEXT, `sets` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`routineId`) REFERENCES `workout_routines`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_routine_exercises_routineId` ON `routine_exercises` (`routineId`)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `workout_sessions` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `routineId` TEXT, `eventId` TEXT, `startedAt` TEXT NOT NULL, `finishedAt` TEXT, PRIMARY KEY(`id`))")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `session_exercises` (`id` TEXT NOT NULL, `sessionId` TEXT NOT NULL, `position` INTEGER NOT NULL, `name` TEXT NOT NULL, `restSeconds` INTEGER NOT NULL, `note` TEXT, `sets` TEXT NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`sessionId`) REFERENCES `workout_sessions`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_session_exercises_sessionId` ON `session_exercises` (`sessionId`)")
+    }
+}
+
+/**
  * Todas las migraciones, en orden. AppModule y los tests las registran desde aquí: una migración
  * nueva se añade a esta lista y no puede olvidarse en uno de los dos sitios.
  */
 val ALL_MIGRATIONS = arrayOf(
     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
     MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
-    MIGRATION_18_19
+    MIGRATION_18_19, MIGRATION_19_20
 )

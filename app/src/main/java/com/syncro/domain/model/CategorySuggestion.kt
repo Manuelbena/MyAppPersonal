@@ -76,7 +76,7 @@ private fun String.wordIndex(word: String): Int? {
 }
 
 /** Minúsculas y sin tildes; la ñ se queda ("cañas" no es "canas"). */
-private fun normalizeForMatch(text: String): String =
+internal fun normalizeForMatch(text: String): String =
     Normalizer.normalize(text.lowercase().replace('ñ', '\u0001'), Normalizer.Form.NFD)
         .replace(Regex("\\p{M}"), "")
         .replace('\u0001', 'ñ')

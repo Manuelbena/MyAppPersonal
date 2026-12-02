@@ -58,6 +58,30 @@ import com.syncro.domain.usecase.GetMonthMovementsUseCase
 import com.syncro.domain.usecase.GetSettingsUseCase
 import com.syncro.domain.usecase.MoveTasksUseCase
 import com.syncro.domain.usecase.ToggleTaskCompletionUseCase
+import com.syncro.domain.model.AssistantCommand
+import com.syncro.domain.model.CommandExchange
+import com.syncro.domain.model.ExchangeStatus
+import com.syncro.domain.model.FOLLOW_UP_DAYS_AHEAD
+import com.syncro.domain.model.FollowUp
+import com.syncro.domain.model.FollowUpAnswer
+import com.syncro.domain.model.LeakAnswer
+import com.syncro.domain.model.RecurringCharge
+import com.syncro.domain.model.WeekReplan
+import com.syncro.domain.model.cancelChargeTaskTitle
+import com.syncro.domain.model.commandId
+import com.syncro.domain.model.decodeCommandUndo
+import com.syncro.domain.model.encode
+import com.syncro.domain.model.followUpFor
+import com.syncro.domain.model.leakId
+import com.syncro.domain.model.weekReplan
+import com.syncro.domain.usecase.ExecuteCommandUseCase
+import com.syncro.domain.usecase.InterpretCommandUseCase
+import com.syncro.domain.usecase.ObserveRecurringChargesUseCase
+import com.syncro.domain.usecase.ReplyToCommandUseCase
+import com.syncro.domain.usecase.RescheduleEventUseCase
+import com.syncro.domain.usecase.SaveTaskUseCase
+import com.syncro.domain.usecase.UndoCommandUseCase
+import kotlinx.coroutines.flow.receiveAsFlow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -101,7 +125,16 @@ class AssistantViewModel @Inject constructor(
     getTasksInRange: GetTasksInRangeUseCase,
     private val repeatHabit: RepeatHabitUseCase,
     private val checkAppUpdate: CheckAppUpdateUseCase,
-    private val clock: Clock
+    private val clock: Clock,
+    // Lo que se escribe o dicta en el chat
+    private val interpretCommand: InterpretCommandUseCase,
+    private val replyToCommand: ReplyToCommandUseCase,
+    private val executeCommand: ExecuteCommandUseCase,
+    private val undoCommand: UndoCommandUseCase,
+    // Cargos fijos, replanificar la semana y seguimiento de cosas grandes
+    observeRecurringCharges: ObserveRecurringChargesUseCase,
+    private val saveTask: SaveTaskUseCase,
+    private val rescheduleEvent: RescheduleEventUseCase
 ) : ViewModel() {
 
     // Lo decide Android (permiso, notificaciones silenciadas): la pantalla lo comprueba y lo pasa
@@ -263,14 +296,57 @@ class AssistantViewModel @Inject constructor(
         )
     }
 
-    private data class Extras(val clearedIds: Set<String>, val update: AppUpdate?, val dismissedUpdate: Int?, val stuck: Stuck)
+    // Lo escrito en el chat (la última semana, como el resto del historial)
+    private val commands = preferences.commandExchanges.map { all -> all.filter { !it.at.toLocalDate().isBefore(historySince) } }
+
+    // Cargos fijos: se pregunta por uno cada vez, y no más de uno al día
+    private data class Leaks(val question: RecurringCharge?, val answers: List<LeakAnswer>)
+    private val leaks = combine(
+        refreshTick, getSettings().map { it.assistant.leaksEnabled }.distinctUntilChanged(), observeRecurringCharges(), preferences.leakAnswers
+    ) { _, enabled, charges, answers ->
+        val today = LocalDate.now(clock)
+        val answered = answers.map { it.key }.toSet()
+        val question = charges.charges
+            .firstOrNull { it.worthAsking && it.key !in answered }
+            ?.takeIf { enabled && answers.none { it.date == today } }
+        Leaks(question, answers.filter { !it.date.isBefore(historySince) })
+    }
+
+    // Los lunes: pasar las tareas de los días a tope a los más tranquilos
+    private data class Replan(val proposal: WeekReplan?, val answers: Map<LocalDate, Boolean>)
+    private val replan = combine(refreshTick, getSettings().map { it.assistant.replanEnabled }.distinctUntilChanged(), ::Pair)
+        .flatMapLatest { (_, enabled) ->
+            val today = LocalDate.now(clock)
+            val answers = preferences.replanAnswers.map { all -> all.filterKeys { !it.isBefore(historySince) } }
+            if (!enabled || today.dayOfWeek != java.time.DayOfWeek.MONDAY) return@flatMapLatest answers.map { Replan(null, it) }
+            combine(getTasksInRange(today.minusWeeks(1), today.plusDays(6)), getEventsInRange(today, today.plusDays(6)), answers) { tasks, events, answered ->
+                Replan(weekReplan(tasks, events, today), answered)
+            }
+        }
+
+    // Algo grande que se acerca (un evento con varias subtareas): "¿Cómo vas?"
+    private data class FollowUps(val question: FollowUp?, val answers: List<FollowUpAnswer>)
+    private val followUps = combine(refreshTick, getSettings().map { it.assistant.followUpsEnabled }.distinctUntilChanged(), ::Pair)
+        .flatMapLatest { (_, enabled) ->
+            val today = LocalDate.now(clock)
+            combine(getEventsInRange(today, today.plusDays(FOLLOW_UP_DAYS_AHEAD)), preferences.followUpAnswers) { events, answers ->
+                val question = if (enabled) followUpFor(events, today, answers.map { it.id }.toSet(), answers.any { it.date == today }) else null
+                FollowUps(question, answers.filter { !it.date.isBefore(historySince) })
+            }
+        }
+
+    private data class Inbox(val commands: List<CommandExchange>, val leaks: Leaks, val replan: Replan, val followUps: FollowUps)
+    private val inbox = combine(commands, leaks, replan, followUps, ::Inbox)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private data class Extras(val clearedIds: Set<String>, val update: AppUpdate?, val dismissedUpdate: Int?, val stuck: Stuck, val inbox: Inbox)
     private val chatInputs = combine(
         preferences.digestAnswer,
         notificationsAllowed.filterNotNull(),
         tasks,
         preferences.leftoverOutcomes,
-        combine(preferences.clearedMessageIds, update, preferences.dismissedUpdateVersion, stuck.filterNotNull(), ::Extras)
-    ) { answer, allowed, tasks, outcomes, (clearedIds, update, dismissedUpdate, stuck) ->
+        combine(preferences.clearedMessageIds, update, preferences.dismissedUpdateVersion, stuck.filterNotNull(), inbox.filterNotNull(), ::Extras)
+    ) { answer, allowed, tasks, outcomes, (clearedIds, update, dismissedUpdate, stuck, inbox) ->
         assistantConversation(
             answer = answer,
             notificationsAllowed = allowed,
@@ -290,6 +366,13 @@ class AssistantViewModel @Inject constructor(
             habitAnswers = tasks.money.habits.answers,
             update = update,
             updateDismissed = update != null && update.versionCode == dismissedUpdate,
+            commands = inbox.commands,
+            leak = inbox.leaks.question,
+            leakAnswers = inbox.leaks.answers,
+            replan = inbox.replan.proposal,
+            replanAnswers = inbox.replan.answers,
+            followUp = inbox.followUps.question,
+            followUpAnswers = inbox.followUps.answers,
             clearedIds = clearedIds,
             today = LocalDate.now(clock)
         )
@@ -454,6 +537,120 @@ class AssistantViewModel @Inject constructor(
                 StuckChoice.DELETE -> deleteTask(task.id)
                 StuckChoice.KEEP -> Unit
             }
+        }
+    }
+
+    // region Lo que se escribe en el chat
+
+    /** "Cambiar": el texto vuelve a la caja de escribir para corregirlo. */
+    private val _editRequests = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
+    val editRequests: kotlinx.coroutines.flow.Flow<String> = _editRequests.receiveAsFlow()
+
+    /**
+     * Lo que el usuario escribió o dictó: se entiende y se contesta. Una acción solo se propone
+     * (nada se guarda sin "Hacerlo"); una pregunta se contesta al momento.
+     */
+    fun send(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val now = LocalDateTime.now(clock)
+        viewModelScope.launch {
+            val reply = replyToCommand(interpretCommand(clean, now))
+            preferences.saveCommandExchange(
+                CommandExchange(
+                    id = java.util.UUID.randomUUID().toString(),
+                    text = clean,
+                    at = now,
+                    reply = reply.text,
+                    status = if (reply.needsConfirmation) ExchangeStatus.PROPOSED else ExchangeStatus.ANSWERED
+                )
+            )
+        }
+    }
+
+    /** "Hacerlo", "Cambiar", "Cancelar" o "Deshacer" bajo lo que contestó el asistente ([messageId]). */
+    fun answerCommand(reply: ChatReply, messageId: String) {
+        val exchange = inbox.value?.commands?.firstOrNull { commandId(it.id) == messageId } ?: return
+        viewModelScope.launch {
+            when (reply) {
+                ChatReply.COMMAND_DO -> {
+                    if (exchange.status != ExchangeStatus.PROPOSED) return@launch
+                    // Se vuelve a entender con la hora en que se dijo: "mañana" sigue siendo ese mañana
+                    val command = interpretCommand(exchange.text, exchange.at) as? AssistantCommand.Action ?: return@launch
+                    executeCommand(command).fold(
+                        onSuccess = { outcome ->
+                            preferences.saveCommandExchange(
+                                exchange.copy(status = ExchangeStatus.DONE, result = outcome.text, undo = outcome.undo?.encode())
+                            )
+                        },
+                        onFailure = { error ->
+                            preferences.saveCommandExchange(
+                                exchange.copy(status = ExchangeStatus.ANSWERED, reply = "No he podido hacerlo: ${error.message ?: "algo ha fallado"}.")
+                            )
+                        }
+                    )
+                }
+                ChatReply.COMMAND_EDIT -> {
+                    preferences.saveCommandExchange(
+                        exchange.copy(status = ExchangeStatus.ANSWERED, reply = exchange.reply + "\n✏️ Cámbialo abajo y vuelve a enviarlo.")
+                    )
+                    _editRequests.send(exchange.text)
+                }
+                ChatReply.COMMAND_CANCEL -> preferences.saveCommandExchange(exchange.copy(status = ExchangeStatus.CANCELLED))
+                ChatReply.COMMAND_UNDO -> {
+                    val undo = exchange.undo?.let(::decodeCommandUndo) ?: return@launch
+                    // Primero se marca: así "Deshacer" no se puede pulsar dos veces
+                    preferences.saveCommandExchange(exchange.copy(status = ExchangeStatus.UNDONE))
+                    undoCommand(undo)
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    // endregion
+
+    /** Cargo fijo: se sigue usando, o se apunta la tarea de darlo de baja (para hoy). */
+    fun answerLeak(reply: ChatReply, messageId: String) {
+        val charge = inbox.value?.leaks?.question?.takeIf { leakId(it.key) == messageId } ?: return
+        val keep = when (reply) {
+            ChatReply.LEAK_KEEP -> true
+            ChatReply.LEAK_CANCEL -> false
+            else -> return
+        }
+        val today = LocalDate.now(clock)
+        viewModelScope.launch {
+            preferences.saveLeakAnswer(LeakAnswer(charge.key, charge.label, keep, today))
+            if (!keep) saveTask(title = cancelChargeTaskTitle(charge.label), description = "", date = today, time = java.time.LocalTime.MIDNIGHT)
+        }
+    }
+
+    /** Replanificar la semana: mover las tareas propuestas (cada una a su día) o dejarlo todo como está. */
+    fun answerReplan(reply: ChatReply) {
+        val proposal = inbox.value?.replan?.proposal ?: return
+        val move = when (reply) {
+            ChatReply.REPLAN_MOVE -> true
+            ChatReply.REPLAN_KEEP -> false
+            else -> return
+        }
+        viewModelScope.launch {
+            preferences.saveReplanAnswer(proposal.weekStart, move)
+            if (move) proposal.moves.groupBy({ it.to }, { it.task.id }).forEach { (date, ids) -> moveTasks(ids, date) }
+        }
+    }
+
+    /** Seguimiento de algo grande: va bien, o pasa a la semana que viene (mismo día de la semana y hora). */
+    fun answerFollowUp(reply: ChatReply, messageId: String) {
+        val question = inbox.value?.followUps?.question?.takeIf { it.id == messageId } ?: return
+        val postpone = when (reply) {
+            ChatReply.FOLLOWUP_OK -> false
+            ChatReply.FOLLOWUP_POSTPONE -> true
+            else -> return
+        }
+        val event = question.event
+        viewModelScope.launch {
+            preferences.saveFollowUpAnswer(FollowUpAnswer(question.id, event.title, postpone, LocalDate.now(clock)))
+            if (postpone) rescheduleEvent(event.id, event.startTime, event.date.plusWeeks(1))
         }
     }
 

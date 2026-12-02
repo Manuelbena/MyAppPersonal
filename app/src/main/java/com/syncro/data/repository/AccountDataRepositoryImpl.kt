@@ -12,7 +12,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Borra lo que pertenece a la cuenta: la base de datos (tareas, eventos, notas, movimientos, sesión), el chat
+ * Borra lo que pertenece a la cuenta: la base de datos (tareas, eventos, notas, movimientos, entrenos, sesión), el chat
  * del asistente, las prioridades y los correos del resumen del correo. Los ajustes y el tema se quedan: son del móvil, no de la cuenta.
  */
 @Singleton
@@ -26,7 +26,8 @@ class AccountDataRepositoryImpl @Inject constructor(
     override suspend fun dataLossSummary(): DataLossSummary = DataLossSummary(
         unsyncedChanges = database.taskDao.getPendingTaskIds().size + database.eventDao.getPendingEventIds().size,
         notes = database.noteDao.getAllNotes().first().size,
-        movements = database.movementDao.count()
+        movements = database.movementDao.count(),
+        workouts = database.workoutDao.countRoutines() + database.workoutDao.countFinishedSessions()
     )
 
     override suspend fun clearAccountData() {

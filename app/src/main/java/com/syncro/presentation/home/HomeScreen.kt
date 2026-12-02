@@ -59,6 +59,7 @@ import com.syncro.maildigest.domain.model.MailItem
 import android.widget.Toast
 import kotlinx.coroutines.flow.collectLatest
 import java.time.LocalDate
+import java.time.LocalTime
 
 @Composable
 fun HomeScreen(
@@ -70,6 +71,8 @@ fun HomeScreen(
     onNavigateToSavings: () -> Unit = {},
     // La tarjeta del correo sin acceso a notificaciones lleva a la pantalla del resumen del correo
     onOpenMailDigest: () -> Unit = {},
+    // Entrenos (con el evento de Deporte desde el que se empieza, si hay)
+    onOpenWorkouts: (eventId: String?) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     // El resumen del correo tiene su propio ViewModel (otro módulo, otra fuente de datos)
     mailViewModel: MailDigestViewModel = hiltViewModel()
@@ -118,7 +121,9 @@ fun HomeScreen(
         onAddTaskInline = viewModel::addTaskInline,
         mail = mailState,
         onOpenMail = mailViewModel::open,
-        onFixMailAccess = onOpenMailDigest
+        onFixMailAccess = onOpenMailDigest,
+        onOpenWorkouts = onOpenWorkouts,
+        onMoveEvent = viewModel::moveEvent
     )
 }
 
@@ -158,7 +163,9 @@ fun HomeScreenContent(
     onFixMailAccess: () -> Unit = {},
     // Tareas atrasadas → hoy, y la tarea rápida desde la última fila de la lista
     onMoveOverdueToToday: () -> Unit = {},
-    onAddTaskInline: (String) -> Unit = {}
+    onAddTaskInline: (String) -> Unit = {},
+    onOpenWorkouts: (eventId: String?) -> Unit = {},
+    onMoveEvent: (eventId: String, newStart: LocalTime) -> Unit = { _, _ -> }
 ) {
     // La última frase mostrada: así la tarjeta no se queda vacía mientras se recoge al cerrarla
     var shownQuote by remember { mutableStateOf(uiState.quote) }
@@ -199,6 +206,8 @@ fun HomeScreenContent(
     var expenseDraft by remember { mutableStateOf<ExpenseDraft?>(null) }
     // El hueco libre en el que se está creando un evento
     var gapToFill by remember { mutableStateOf<ClosedRange<LocalDateTime>?>(null) }
+    // El título con el que se abre ese evento ("Gimnasio" desde "Entrenar"); null = en blanco
+    var gapTitle by remember { mutableStateOf<String?>(null) }
 
     val authLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -343,7 +352,7 @@ fun HomeScreenContent(
                 }
                 // Entrenos de la semana y la racha (son de esta semana: solo mirando hoy)
                 if (isToday && uiState.home.showWorkouts) uiState.workouts?.let { workouts ->
-                    add { WorkoutGlance(workouts, today = today, onOpenEvent = { selectedEventIdForDetail = it.id }) }
+                    add { WorkoutGlance(workouts, today = today, onOpen = { onOpenWorkouts(null) }) }
                 }
                 // Ahorros del mes, si se activó en Ajustes > Asistente (es del mes: solo mirando hoy)
                 if (isToday) uiState.savings?.let { savings -> add { SavingsGlance(savings, onOpenSavings = onNavigateToSavings) } }
@@ -378,7 +387,8 @@ fun HomeScreenContent(
                     onClick = { selectedTaskIdForDetail = it.id },
                     // La racha es de hoy: mirando otro día no dice nada
                     streak = if (uiState.selectedDate == today && uiState.home.showStreak) uiState.streak else 0,
-                    onAddTask = onAddTaskInline
+                    onAddTask = onAddTaskInline,
+                    onDelete = { onDeleteTask(it.id) }
                 )
             }
         }
@@ -400,11 +410,22 @@ fun HomeScreenContent(
                     onAddInGap = { gap ->
                         // Un evento de una hora (o lo que quepa) al principio del hueco
                         val start = uiState.selectedDate.atTime(gap.start)
+                        gapTitle = null
                         gapToFill = start..minOf(start.plusHours(1), uiState.selectedDate.atTime(gap.end))
+                    },
+                    // A quien suele entrenar, "Entrenar" en los huecos que dan para ello: el evento sale con su entreno de siempre
+                    onWorkoutInGap = uiState.workouts?.takeIf { uiState.home.showWorkouts }?.let { workouts ->
+                        { gap ->
+                            val start = uiState.selectedDate.atTime(gap.start)
+                            gapTitle = workouts.usualTitle
+                            gapToFill = start..minOf(start.plusHours(1), uiState.selectedDate.atTime(gap.end))
+                        }
                     },
                     onSubtaskToggle = { event, subtaskTitle -> onToggleSubtaskCompletion(event.id, subtaskTitle) },
                     onToggleEvent = { onToggleEventCompletion(it.id) },
-                    onEventClick = { selectedEventIdForDetail = it.id }
+                    onEventClick = { selectedEventIdForDetail = it.id },
+                    onMoveEvent = { event, start -> onMoveEvent(event.id, start) },
+                    onDeleteEvent = { onDeleteEvent(it.id) }
                 )
             }
         }
@@ -572,6 +593,10 @@ fun HomeScreenContent(
             onNoteClick = {
                 showAddItemSheet = false
                 showAddNoteSheet = true
+            },
+            onWorkoutClick = {
+                showAddItemSheet = false
+                onOpenWorkouts(null)
             }
         )
     }
@@ -625,7 +650,11 @@ fun HomeScreenContent(
         AddEventScreen(
             initialDate = range.start.toLocalDate(),
             initialRange = range,
-            onDismiss = { gapToFill = null }
+            initialTitle = gapTitle,
+            onDismiss = {
+                gapToFill = null
+                gapTitle = null
+            }
         )
     }
 
@@ -666,6 +695,10 @@ fun HomeScreenContent(
                 onDeleteFollowing = {
                     selectedEventIdForDetail = null
                     onDeleteEventAndFollowing(event.id)
+                },
+                onStartWorkout = {
+                    selectedEventIdForDetail = null
+                    onOpenWorkouts(event.id)
                 }
             )
         }

@@ -57,6 +57,9 @@ import com.syncro.presentation.home.components.AddOptionsSheet
 import com.syncro.presentation.theme.Emerald500
 import com.syncro.presentation.theme.Rose500
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material.icons.rounded.DocumentScanner
+import com.syncro.presentation.theme.Violet500
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -81,6 +84,7 @@ fun SavingsScreen(
     val budgets by viewModel.budgets.collectAsState()
     val accounts by viewModel.accounts.collectAsState()
     val targets by viewModel.targets.collectAsState()
+    val recurringCharges by viewModel.recurringCharges.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -112,6 +116,7 @@ fun SavingsScreen(
         onSaveAccount = viewModel::saveAccount,
         onDeleteAccount = viewModel::deleteAccount,
         targets = targets,
+        recurringCharges = recurringCharges,
         onSaveTarget = viewModel::saveTarget,
         onDeleteTarget = viewModel::deleteTarget
     )
@@ -152,13 +157,39 @@ fun SavingsContent(
     // Objetivos de ahorro: la tarjeta y los que se ofrecen al apuntar "Ahorro e inversión"
     targets: List<SavingsTargetProgress> = emptyList(),
     onSaveTarget: (name: String, targetCents: Long, emoji: String, id: String?) -> Unit = { _, _, _, _ -> },
-    onDeleteTarget: (String) -> Unit = {}
+    onDeleteTarget: (String) -> Unit = {},
+    // Cargos fijos (suscripciones, recibos): cuánto se va cada mes sin darse cuenta
+    recurringCharges: com.syncro.domain.model.RecurringCharges? = null
 ) {
     var showAddSheet by remember { mutableStateOf(false) }
     var showAccounts by remember { mutableStateOf(false) }
     var formType by remember { mutableStateOf<MovementType?>(null) }
     // Categoría ya elegida al abrir el formulario (la nómina que se apunta desde el asistente)
     var presetCategory by remember { mutableStateOf<MovementCategory?>(null) }
+    // Lo leído de la foto de un ticket: el formulario de gasto se abre relleno para revisarlo
+    var presetNote by remember { mutableStateOf<String?>(null) }
+    var presetAmountCents by remember { mutableStateOf<Long?>(null) }
+    var presetDate by remember { mutableStateOf<LocalDate?>(null) }
+    var chooseReceiptSource by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val receiptScanner = rememberReceiptScanner(today) { draft ->
+        if (draft == null) {
+            scope.launch { snackbarHostState.showSnackbar("No he podido leer el ticket. Prueba con más luz o apúntalo a mano.") }
+            return@rememberReceiptScanner
+        }
+        presetCategory = draft.category
+        presetNote = draft.merchant
+        presetAmountCents = draft.amountCents
+        presetDate = draft.date
+        formType = MovementType.EXPENSE
+        if (draft.amountCents == null) scope.launch { snackbarHostState.showSnackbar("No encuentro el total: escríbelo tú") }
+    }
+    fun clearPresets() {
+        presetCategory = null
+        presetNote = null
+        presetAmountCents = null
+        presetDate = null
+    }
     LaunchedEffect(openSalaryForm) {
         if (openSalaryForm) {
             presetCategory = MovementCategory.SALARY
@@ -216,6 +247,9 @@ fun SavingsContent(
                                 item(key = "targets") {
                                     SavingsTargetsCard(targets, onOpen = { editingTarget = it }, onCreate = { creatingTarget = true })
                                 }
+                                recurringCharges?.takeIf { it.charges.isNotEmpty() }?.let { charges ->
+                                    item(key = "recurring") { RecurringChargesCard(charges) }
+                                }
 
                                 if (movements.occurrences.isEmpty()) {
                                     item(key = "empty") { EmptyMonth() }
@@ -253,10 +287,43 @@ fun SavingsContent(
     if (showAddSheet) {
         AddMovementSheet(
             onDismiss = { showAddSheet = false },
+            onScanReceipt = {
+                showAddSheet = false
+                chooseReceiptSource = true
+            },
             onSelect = { type ->
                 showAddSheet = false
                 formType = type
             }
+        )
+    }
+
+    if (chooseReceiptSource) {
+        AlertDialog(
+            onDismissRequest = { chooseReceiptSource = false },
+            title = { Text("Leer un ticket") },
+            text = { Text("Haz una foto del ticket entero, con luz, o elige una de la galería. Se lee en el móvil: la foto no sale de él.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    chooseReceiptSource = false
+                    receiptScanner.takePhoto()
+                }) { Text("Hacer foto") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    chooseReceiptSource = false
+                    receiptScanner.pickPhoto()
+                }) { Text("Elegir de la galería") }
+            }
+        )
+    }
+
+    if (receiptScanner.isReading) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("Leyendo el ticket…") },
+            text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
         )
     }
 
@@ -265,14 +332,17 @@ fun SavingsContent(
             type = type,
             today = today,
             presetCategory = presetCategory,
+            presetNote = presetNote,
+            presetAmountCents = presetAmountCents,
+            presetDate = presetDate,
             targets = targets.map { it.target },
             onDismiss = {
                 formType = null
-                presetCategory = null
+                clearPresets()
             },
             onSave = { amountCents, category, date, note, repeatsMonthly, targetId ->
                 formType = null
-                presetCategory = null
+                clearPresets()
                 onSave(type, amountCents, category, date, note, repeatsMonthly, null, targetId)
             }
         )
@@ -333,7 +403,7 @@ fun SavingsContent(
 
 /** Hoja del "+" de Ahorros, con el mismo aspecto que la de "Crear nuevo" de Inicio. */
 @Composable
-fun AddMovementSheet(onDismiss: () -> Unit, onSelect: (MovementType) -> Unit) {
+fun AddMovementSheet(onDismiss: () -> Unit, onSelect: (MovementType) -> Unit, onScanReceipt: (() -> Unit)? = null) {
     AddOptionsSheet(title = "Nuevo movimiento", onDismiss = onDismiss) {
         AddOptionItem(
             title = "Nuevo ingreso",
@@ -352,6 +422,18 @@ fun AddMovementSheet(onDismiss: () -> Unit, onSelect: (MovementType) -> Unit) {
             iconColor = Rose500,
             onClick = { onSelect(MovementType.EXPENSE) }
         )
+
+        onScanReceipt?.let { onClick ->
+            Spacer(modifier = Modifier.height(16.dp))
+
+            AddOptionItem(
+                title = "Leer un ticket",
+                description = "Haz una foto y se rellena el gasto: importe, fecha y tienda.",
+                icon = Icons.Rounded.DocumentScanner,
+                iconColor = Violet500,
+                onClick = onClick
+            )
+        }
     }
 }
 

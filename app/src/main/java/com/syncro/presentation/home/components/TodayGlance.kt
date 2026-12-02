@@ -282,10 +282,10 @@ internal fun overdueDayLabel(date: java.time.LocalDate, today: java.time.LocalDa
 
 /**
  * "Entrenos · 🔥 6 semanas seguidas" con "2 de 3 esta semana · Próximo: Gimnasio, jue 19:00".
- * Cuenta lo marcado como hecho; tocarla abre el próximo entreno (si hay).
+ * Cuenta lo marcado como hecho; tocarla abre Entrenos (rutinas, entreno en curso e historial).
  */
 @Composable
-fun WorkoutGlance(summary: WorkoutSummary, today: java.time.LocalDate, onOpenEvent: (SyncroItem.Event) -> Unit) {
+fun WorkoutGlance(summary: WorkoutSummary, today: java.time.LocalDate, onOpen: () -> Unit) {
     val accent = Emerald500
     val next = summary.next
     val week = when {
@@ -307,7 +307,7 @@ fun WorkoutGlance(summary: WorkoutSummary, today: java.time.LocalDate, onOpenEve
         detail = listOfNotNull(week, nextText).joinToString(" · "),
         accent = accent,
         emoji = "🏋️",
-        onClick = next?.let { event -> { onOpenEvent(event) } }
+        onClick = onOpen
     )
 }
 

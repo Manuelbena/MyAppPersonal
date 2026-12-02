@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.startDateTime
+import com.syncro.domain.model.isWorkout
+import androidx.compose.ui.text.font.FontWeight
 import java.time.LocalDate
 import com.syncro.presentation.components.*
 import com.syncro.presentation.home.components.SubtaskRow
@@ -39,7 +41,9 @@ fun EventDetailSheet(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     // Si se repite: borrar también las siguientes repeticiones
-    onDeleteFollowing: () -> Unit = {}
+    onDeleteFollowing: () -> Unit = {},
+    // Evento de Deporte: abrir Entrenos para empezar la rutina unida a él (null = no se ofrece)
+    onStartWorkout: (() -> Unit)? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -58,7 +62,8 @@ fun EventDetailSheet(
             onEdit = onEdit,
             onShare = onShare,
             onDelete = onDelete,
-            onDeleteFollowing = onDeleteFollowing
+            onDeleteFollowing = onDeleteFollowing,
+            onStartWorkout = onStartWorkout
         )
     }
 }
@@ -71,7 +76,9 @@ fun EventDetailContent(
     onEdit: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
-    onDeleteFollowing: () -> Unit = {}
+    onDeleteFollowing: () -> Unit = {},
+    // Evento de Deporte: abrir Entrenos para empezar la rutina unida a él (null = no se ofrece)
+    onStartWorkout: (() -> Unit)? = null
 ) {
     // Igual que en la tarjeta: verde si está completado, si no el color de la categoría
     val accent = if (event.isCompleted) Emerald500 else event.categoryColor.toColor()
@@ -111,6 +118,19 @@ fun EventDetailContent(
             modifier = Modifier.padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            if (event.isWorkout && !event.isCompleted && onStartWorkout != null) {
+                Button(
+                    onClick = onStartWorkout,
+                    colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                ) {
+                    Icon(Icons.Rounded.FitnessCenter, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Empezar entreno", fontWeight = FontWeight.Bold)
+                }
+            }
+
             DetailCard {
                 InfoRow(Icons.Rounded.Schedule, accent, "Cuándo", whenText.headline, whenText.detail)
                 event.repeat?.let { repeat ->

@@ -113,4 +113,34 @@ class TimelineNowTest {
         assertEquals(DayWindow(LocalTime.MIDNIGHT, at("23:59")), window)
         assertEquals(DayWindow(at("09:00"), at("21:00")), DigestSettings().dayWindow)
     }
+
+    // region Arrastrar un evento a otra hora
+
+    @Test
+    fun `soltar entre dos anclas da la hora interpolada, como la linea Ahora al reves`() {
+        val anchors = listOf(TimeAnchor(600, 100f), TimeAnchor(660, 220f), TimeAnchor(720, 300f))
+
+        assertEquals(630f, minuteAtY(anchors, 160f, 1f)!!, 0.01f)
+        // Encima de otro evento: a la hora de ese punto de su tarjeta
+        assertEquals(690f, minuteAtY(anchors, 260f, 1f)!!, 0.01f)
+    }
+
+    @Test
+    fun `por encima de la primera ancla o debajo de la ultima se sigue al paso de reserva`() {
+        val anchors = listOf(TimeAnchor(600, 100f), TimeAnchor(660, 220f))
+
+        assertEquals(540f, minuteAtY(anchors, 40f, 1f)!!, 0.01f)
+        assertEquals(690f, minuteAtY(anchors, 280f, 2f)!!, 0.01f)
+        assertEquals(null, minuteAtY(emptyList(), 50f, 1f))
+    }
+
+    @Test
+    fun `la hora al soltar va de cuarto en cuarto y no se sale del dia`() {
+        assertEquals(at("10:30"), movedStart(637f))
+        assertEquals(at("10:45"), movedStart(638f))
+        assertEquals(LocalTime.MIDNIGHT, movedStart(-90f))
+        assertEquals(at("23:45"), movedStart(1500f))
+    }
+
+    // endregion
 }

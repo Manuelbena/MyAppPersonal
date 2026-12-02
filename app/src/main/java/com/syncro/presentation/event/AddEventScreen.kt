@@ -37,6 +37,7 @@ import com.syncro.domain.model.RepeatScope
 import com.syncro.domain.model.suggestEventCategory
 import com.syncro.domain.model.defaultReminderFor
 import com.syncro.domain.model.suggestedSubtasksFor
+import com.syncro.domain.model.SPORT_CATEGORY
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.isValidEventRange
 import com.syncro.presentation.components.DetailCard
@@ -68,6 +69,8 @@ fun AddEventScreen(
     initialDate: LocalDate? = null,
     // Evento nuevo desde un hueco libre de Inicio: su hora de inicio y de fin
     initialRange: ClosedRange<LocalDateTime>? = null,
+    // Evento nuevo con el título ya escrito ("Gimnasio" desde "Entrenar" en un hueco); la categoría sale de él
+    initialTitle: String? = null,
     onDismiss: () -> Unit,
     viewModel: com.syncro.presentation.home.HomeViewModel = hiltViewModel()
 ) {
@@ -85,6 +88,7 @@ fun AddEventScreen(
             eventToEdit = eventToEdit,
             initialDate = initialDate,
             initialRange = initialRange,
+            initialTitle = initialTitle,
             onDismiss = onDismiss,
             onSave = { title, desc, loc, date, endDate, start, end, catText, catCol, priority, subs, repeat, scope, reminder ->
                 viewModel.saveDetailedEvent(
@@ -136,17 +140,20 @@ fun AddEventContent(
     eventToEdit: SyncroItem.Event? = null,
     initialDate: LocalDate? = null,
     initialRange: ClosedRange<LocalDateTime>? = null,
+    initialTitle: String? = null,
     onDismiss: () -> Unit,
     onSave: (String, String?, String?, LocalDate, LocalDate, LocalTime, LocalTime, String, Color, Priority?, List<String>, Recurrence?, RepeatScope, Int?) -> Unit
 ) {
-    var title by remember { mutableStateOf(eventToEdit?.title ?: "") }
+    var title by remember { mutableStateOf(eventToEdit?.title ?: initialTitle.orEmpty()) }
     var description by remember { mutableStateOf(eventToEdit?.description ?: "") }
     var location by remember { mutableStateOf(eventToEdit?.location ?: "") }
-    var selectedCategory by remember { mutableStateOf(eventToEdit?.categoryText ?: DEFAULT_CATEGORY) }
+    var selectedCategory by remember {
+        mutableStateOf(eventToEdit?.categoryText ?: initialTitle?.let { suggestEventCategory(it) } ?: DEFAULT_CATEGORY)
+    }
     // En uno nuevo la categoría sigue al título ("Dentista" → Salud) hasta que se elige a mano;
     // al editar se respeta la que tiene
     var categoryChosenByHand by remember { mutableStateOf(eventToEdit != null) }
-    var categoryFromTitle by remember { mutableStateOf(false) }
+    var categoryFromTitle by remember { mutableStateOf(eventToEdit == null && initialTitle?.let { suggestEventCategory(it) } != null) }
     fun onTitleChange(newTitle: String) {
         title = newTitle
         if (categoryChosenByHand) return
@@ -386,6 +393,15 @@ fun AddEventContent(
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
+            }
+
+            // Deporte: los ejercicios no van en las subtareas, van en las rutinas de Entrenos
+            if (selectedCategory == SPORT_CATEGORY) {
+                Text(
+                    "🏋️ Los ejercicios, con sus series, kg y repeticiones, van en tus rutinas: abre el evento y pulsa «Empezar entreno»",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             // Prioridad

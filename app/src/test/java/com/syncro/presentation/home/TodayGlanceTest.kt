@@ -218,22 +218,22 @@ class TodayGlanceTest {
     }
 
     @Test
-    fun `los entrenos dicen la racha, los de la semana y el proximo, y abren ese`() {
+    fun `los entrenos dicen la racha, los de la semana y el proximo, y abren Entrenos`() {
         val next = anEvent(title = "Gimnasio", date = DAY.plusDays(1), startTime = at("19:00"), endTime = at("20:00"), categoryText = "Deporte")
-        var opened: SyncroItem.Event? = null
+        var opened = false
         compose.setContent {
-            WorkoutGlance(WorkoutSummary(doneThisWeek = 2, plannedThisWeek = 3, streakWeeks = 6, next = next), today = DAY, onOpenEvent = { opened = it })
+            WorkoutGlance(WorkoutSummary(doneThisWeek = 2, plannedThisWeek = 3, streakWeeks = 6, next = next), today = DAY, onOpen = { opened = true })
         }
 
         compose.onNodeWithText("Entrenos · 🔥 6 semanas seguidas").assertIsDisplayed()
         compose.onNodeWithText("2 de 3 esta semana · Próximo: Gimnasio, mañana 19:00").performClick()
 
-        assertEquals(next, opened)
+        assertTrue(opened)
     }
 
     @Test
     fun `una racha de una semana aun no se presume`() {
-        compose.setContent { WorkoutGlance(WorkoutSummary(1, 1, streakWeeks = 1, next = null), today = DAY, onOpenEvent = {}) }
+        compose.setContent { WorkoutGlance(WorkoutSummary(1, 1, streakWeeks = 1, next = null), today = DAY, onOpen = {}) }
 
         compose.onNodeWithText("Entrenos").assertIsDisplayed()
         compose.onNodeWithText("1 de 1 esta semana ✅").assertIsDisplayed()

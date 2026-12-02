@@ -169,7 +169,8 @@ class HomeViewModelTest {
         saveEventExpenseUseCase = SaveEventExpenseUseCase(SaveMovementUseCase(movements), accounts),
         getSettingsUseCase = GetSettingsUseCase(settings),
         observeOverdueTasksUseCase = ObserveOverdueTasksUseCase(tasks),
-        moveTasksUseCase = MoveTasksUseCase(tasks, google)
+        moveTasksUseCase = MoveTasksUseCase(tasks, google),
+        rescheduleEventUseCase = com.syncro.domain.usecase.RescheduleEventUseCase(events, google)
     )
 
     /** Recoge los efectos de un solo uso (snackbars, petición de permisos) que emite el ViewModel. */
@@ -748,6 +749,25 @@ class HomeViewModelTest {
 
         // De la más antigua a la más reciente
         assertEquals(listOf("lunes", "ayer"), viewModel.uiState.value.overdueTasks.map { it.id })
+    }
+
+    @Test
+    fun `arrastrar un evento a otra hora lo mueve, lo sube y se puede deshacer`() = runTest {
+        events.insertEvent(anEvent(id = "e", date = DAY, startTime = at("10:00"), endTime = at("11:00")))
+        val viewModel = createViewModel()
+        val effects = collectEffects(viewModel)
+
+        viewModel.moveEvent("e", at("16:30"))
+
+        assertEquals(at("16:30"), events.getEventById("e")!!.startTime)
+        assertTrue(log.calls.contains("pushEvent(e)"))
+        val undo = HomeUndo.MovedEvent("e", at("10:00"))
+        assertEquals(listOf(HomeEffect.OfferUndo("Movido a las 16:30", undo)), effects)
+
+        viewModel.undo(undo)
+
+        assertEquals(at("10:00"), events.getEventById("e")!!.startTime)
+        assertEquals(at("11:00"), events.getEventById("e")!!.endTime)
     }
 
     @Test

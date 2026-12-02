@@ -99,5 +99,34 @@ class JsonBackupCodecTest {
         assertEquals(emptyList<Any>(), content.accounts)
     }
 
+    @Test
+    fun `una copia de antes de Entrenos no trae rutinas ni entrenos`() {
+        val content = codec.decode("""{"app":"syncro","version":3,"notes":[],"movements":[],"budgets":[]}""")
+
+        assertEquals(emptyList<Any>(), content.routines)
+        assertEquals(emptyList<Any>(), content.workouts)
+    }
+
+    @Test
+    fun `un peso imposible en un entreno se pierde, no la copia entera`() {
+        val text = """{"app":"syncro","version":4,"notes":[],"movements":[],"budgets":[],
+            "workouts":[{"id":"s","name":"Empuje","routineId":null,"eventId":null,
+            "startedAt":"2026-12-01T18:00","finishedAt":"2026-12-01T19:00",
+            "exercises":[{"id":"e","name":"Press banca","restSeconds":90,"note":null,
+            "sets":[{"weightGrams":99000000,"reps":8,"done":true}]}]}]}"""
+
+        val set = codec.decode(text).workouts.single().exercises.single().sets.single()
+
+        assertEquals(com.syncro.domain.model.WorkoutSet(null, 8, done = true), set)
+    }
+
+    @Test
+    fun `un entreno que termina antes de empezar es una copia danada`() {
+        val text = """{"app":"syncro","version":4,"workouts":[{"id":"s","name":"Empuje",
+            "startedAt":"2026-12-01T18:00","finishedAt":"2026-12-01T17:00","exercises":[]}]}"""
+
+        assertThrows(InvalidBackupException::class.java) { codec.decode(text) }
+    }
+
     // endregion
 }

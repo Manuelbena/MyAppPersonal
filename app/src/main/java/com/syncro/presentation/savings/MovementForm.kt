@@ -64,6 +64,9 @@ fun MovementSheet(
     presetCategory: MovementCategory? = null,
     // Para uno nuevo, la nota ya escrita (p. ej. el título del evento del que sale el gasto)
     presetNote: String? = null,
+    // Para uno nuevo, el importe y el día ya leídos (p. ej. de la foto de un ticket)
+    presetAmountCents: Long? = null,
+    presetDate: LocalDate? = null,
     onDismiss: () -> Unit,
     // Los objetivos de ahorro: al elegir "Ahorro e inversión" se puede decir para cuál es
     targets: List<SavingsTarget> = emptyList(),
@@ -79,7 +82,7 @@ fun MovementSheet(
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {
-        MovementContent(type = type, today = today, initial = initial, presetCategory = presetCategory, presetNote = presetNote, targets = targets, onSave = onSave)
+        MovementContent(type = type, today = today, initial = initial, presetCategory = presetCategory, presetNote = presetNote, presetAmountCents = presetAmountCents, presetDate = presetDate, targets = targets, onSave = onSave)
     }
 }
 
@@ -95,13 +98,16 @@ fun MovementContent(
     initial: Movement? = null,
     presetCategory: MovementCategory? = null,
     presetNote: String? = null,
+    // Para uno nuevo, el importe y el día ya leídos (p. ej. de la foto de un ticket)
+    presetAmountCents: Long? = null,
+    presetDate: LocalDate? = null,
     // Los objetivos de ahorro: al elegir "Ahorro e inversión" se puede decir para cuál es
     targets: List<SavingsTarget> = emptyList(),
     onSave: (amountCents: Long, category: MovementCategory, date: LocalDate, note: String, repeatsMonthly: Boolean, targetId: String?) -> Unit
 ) {
-    var amountText by remember { mutableStateOf(initial?.amountCents?.toAmountInput().orEmpty()) }
+    var amountText by remember { mutableStateOf((initial?.amountCents ?: presetAmountCents)?.toAmountInput().orEmpty()) }
     var category by remember { mutableStateOf(initial?.category ?: presetCategory?.takeIf { it.type == type }) }
-    var date by remember { mutableStateOf(initial?.date ?: today) }
+    var date by remember { mutableStateOf(initial?.date ?: presetDate ?: today) }
     var note by remember { mutableStateOf(initial?.note ?: presetNote.orEmpty()) }
     var repeatsMonthly by remember { mutableStateOf(initial?.repeatsMonthly ?: false) }
     var targetId by remember { mutableStateOf(initial?.targetId) }

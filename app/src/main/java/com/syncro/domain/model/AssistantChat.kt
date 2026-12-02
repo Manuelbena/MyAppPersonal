@@ -30,7 +30,21 @@ enum class ChatReply {
     /** Tarea atascada: ya está hecha, ya no hace falta (se borra) o se mantiene (no se vuelve a preguntar). */
     STUCK_DONE,
     STUCK_DELETE,
-    STUCK_KEEP
+    STUCK_KEEP,
+    /** Lo que el usuario escribió o dictó: hacer lo propuesto, reescribirlo, no hacerlo o deshacerlo. */
+    COMMAND_DO,
+    COMMAND_EDIT,
+    COMMAND_CANCEL,
+    COMMAND_UNDO,
+    /** Cargo que se repite cada mes: se sigue usando o se apunta la tarea de darlo de baja. */
+    LEAK_KEEP,
+    LEAK_CANCEL,
+    /** Replanificar la semana: mover las tareas de los días a tope o dejarlo como está. */
+    REPLAN_MOVE,
+    REPLAN_KEEP,
+    /** Seguimiento de algo grande: va bien, o pasarlo una semana. */
+    FOLLOWUP_OK,
+    FOLLOWUP_POSTPONE
 }
 
 data class ChatOption(val reply: ChatReply, val label: String)
@@ -112,6 +126,17 @@ fun assistantConversation(
     habitAnswers: List<HabitAnswer> = emptyList(),
     update: AppUpdate? = null,
     updateDismissed: Boolean = false,
+    // Lo que el usuario escribió o dictó y lo que contestó el asistente (van en su momento, al final)
+    commands: List<CommandExchange> = emptyList(),
+    // Detector de fugas: el cargo por el que se pregunta ahora y lo ya contestado
+    leak: RecurringCharge? = null,
+    leakAnswers: List<LeakAnswer> = emptyList(),
+    // Replanificar la semana (los lunes) y lo contestado
+    replan: WeekReplan? = null,
+    replanAnswers: Map<LocalDate, Boolean> = emptyMap(),
+    // Seguimiento de algo grande que se acerca y lo contestado
+    followUp: FollowUp? = null,
+    followUpAnswers: List<FollowUpAnswer> = emptyList(),
     clearedIds: Set<String> = emptySet(),
     today: LocalDate? = null
 ): AssistantConversation {
@@ -161,6 +186,20 @@ fun assistantConversation(
     habitAnswers.forEach { blocks += Moment(it.date, HABIT_ORDER) to answeredHabitMessages(it) }
     habits.filter { habit -> habitAnswers.none { it.key == habit.key } }
         .forEach { blocks += Moment(it.lastDone, HABIT_ORDER) to listOf(habitQuestion(it)) }
+    // Replanificar la semana, lo primero del lunes (detrás del resumen de la semana pasada)
+    replanAnswers.forEach { (weekStart, moved) -> blocks += Moment(weekStart, REPLAN_ORDER) to answeredReplanMessages(weekStart, moved) }
+    replan?.takeIf { it.weekStart !in replanAnswers }?.let { blocks += Moment(it.weekStart, REPLAN_ORDER) to listOf(replanQuestion(it)) }
+    // Los cargos fijos y los seguimientos, el día en que se preguntan
+    leakAnswers.forEach { blocks += Moment(it.date, LEAK_ORDER) to answeredLeakMessages(it) }
+    leak?.takeIf { charge -> leakAnswers.none { it.key == charge.key } }?.let { charge ->
+        today?.let { blocks += Moment(it, LEAK_ORDER) to listOf(leakQuestion(charge)) }
+    }
+    followUpAnswers.forEach { blocks += Moment(it.date, FOLLOW_UP_ORDER) to answeredFollowUpMessages(it) }
+    followUp?.takeIf { question -> followUpAnswers.none { it.id == question.id } }?.let { question ->
+        today?.let { blocks += Moment(it, FOLLOW_UP_ORDER) to listOf(followUpQuestion(question, it)) }
+    }
+    // Lo que se escribió en el chat, en el día en que se escribió
+    commands.forEach { blocks += Moment(it.at.toLocalDate(), COMMAND_ORDER) to commandMessages(it) }
     blocks.sortedWith(compareBy({ it.first.day }, { it.first.order })).forEach { (moment, block) ->
         val day = today?.let { minOf(moment.asked, it) }
         messages += block.map { it.copy(day = day) }
@@ -183,6 +222,10 @@ private fun reviewMoment(reviewDate: LocalDate, target: MoveTarget) = Moment(
     LEFTOVERS_ORDER,
     asked = if (target == MoveTarget.TOMORROW) reviewDate else reviewDate.plusDays(1)
 )
+private const val REPLAN_ORDER = -1
+private const val LEAK_ORDER = 8
+private const val FOLLOW_UP_ORDER = 9
+private const val COMMAND_ORDER = 10
 private const val WEEK_ORDER = -2
 private const val PAYDAY_ORDER = -1
 private const val LEFTOVERS_ORDER = 0
@@ -678,5 +721,151 @@ private fun updateMessages(update: AppUpdate, dismissed: Boolean): List<ChatMess
         assistant("$id-later", "¡Vale! Cuando quieras la tienes en Google Play. 😉")
     )
 }
+
+// endregion
+
+// region Lo que se escribe en el chat
+
+enum class ExchangeStatus {
+    /** Propuesta a la espera de "Hacerlo". */
+    PROPOSED,
+    DONE,
+    CANCELLED,
+    UNDONE,
+    /** Una pregunta ya contestada (o algo que no se entendió): no hay nada que confirmar. */
+    ANSWERED
+}
+
+/**
+ * Una frase que el usuario escribió o dictó ([text], a las [at]) y lo que contestó el asistente:
+ * la propuesta o la respuesta ([reply]) y, al hacerlo, lo que se hizo ([result]) y cómo deshacerlo
+ * ([undo], ver [CommandUndo.encode]). Se guarda así porque la respuesta es de ese momento.
+ */
+data class CommandExchange(
+    val id: String,
+    val text: String,
+    val at: java.time.LocalDateTime,
+    val reply: String,
+    val status: ExchangeStatus,
+    val result: String? = null,
+    val undo: String? = null
+)
+
+fun commandId(exchangeId: String) = "cmd-$exchangeId"
+
+private fun commandMessages(exchange: CommandExchange): List<ChatMessage> {
+    val id = commandId(exchange.id)
+    val answer = when (exchange.status) {
+        ExchangeStatus.PROPOSED -> assistant(
+            id, exchange.reply,
+            options = listOf(
+                ChatOption(ChatReply.COMMAND_DO, "Hacerlo"),
+                ChatOption(ChatReply.COMMAND_EDIT, "Cambiar"),
+                ChatOption(ChatReply.COMMAND_CANCEL, "Cancelar")
+            )
+        )
+        ExchangeStatus.DONE -> assistant(
+            id, exchange.result ?: exchange.reply,
+            options = if (exchange.undo != null) listOf(ChatOption(ChatReply.COMMAND_UNDO, "Deshacer")) else emptyList()
+        )
+        ExchangeStatus.UNDONE -> assistant(id, (exchange.result ?: exchange.reply) + "\n↩️ Deshecho.")
+        ExchangeStatus.CANCELLED -> assistant(id, exchange.reply + "\nVale, no lo hago. 👍")
+        ExchangeStatus.ANSWERED -> assistant(id, exchange.reply)
+    }
+    return listOf(user("$id-you", exchange.text), answer)
+}
+
+// endregion
+
+// region Cargos fijos (detector de fugas)
+
+private fun leakQuestionText(label: String, monthlyCents: Long, markedMonthly: Boolean, months: Int): String =
+    if (markedMonthly) {
+        "🔁 Pagas «$label» cada mes: ${euros(monthlyCents)} (${euros(monthlyCents * 12)} al año). ¿Lo sigues usando?"
+    } else {
+        "🔁 «$label» se repite cada mes ($months meses, unos ${euros(monthlyCents)}: ${euros(monthlyCents * 12)} al año). ¿Lo sigues usando?"
+    }
+
+private fun leakQuestion(charge: RecurringCharge): ChatMessage = assistant(
+    leakId(charge.key),
+    leakQuestionText(charge.label, charge.monthlyCents, charge.markedMonthly, charge.months),
+    options = listOf(ChatOption(ChatReply.LEAK_KEEP, "Sí, lo uso"), ChatOption(ChatReply.LEAK_CANCEL, "Darlo de baja"))
+)
+
+/** La tarea que se apunta al contestar "Darlo de baja". */
+fun cancelChargeTaskTitle(label: String) = "Dar de baja $label"
+
+private fun answeredLeakMessages(answer: LeakAnswer): List<ChatMessage> {
+    val id = leakId(answer.key)
+    return listOf(
+        assistant(id, "🔁 ¿Sigues usando «${answer.label}»?"),
+        user("$id-answer", if (answer.keep) "Sí, lo uso" else "Darlo de baja"),
+        assistant(
+            "$id-done",
+            if (answer.keep) "Perfecto, no te vuelvo a preguntar por él. 👍"
+            else "Te he apuntado «${cancelChargeTaskTitle(answer.label)}» para hoy. Cuando lo canceles, quita el gasto mensual en Ahorros. ✂️"
+        )
+    )
+}
+
+// endregion
+
+// region Replanificar la semana
+
+private fun replanQuestion(replan: WeekReplan): ChatMessage {
+    val last = when {
+        replan.lastWeekDone + replan.lastWeekPending == 0 -> "Nueva semana. "
+        replan.lastWeekPending == 0 -> "Nueva semana. La pasada hiciste todas tus tareas (${replan.lastWeekDone}) 🎉. "
+        else -> "Nueva semana. La pasada hiciste ${replan.lastWeekDone} tareas y quedaron ${replan.lastWeekPending} sin hacer. "
+    }
+    val busy = replan.busyDays.joinToString(" y ") { it.dayOfWeek.spanishName() }
+    val text = buildString {
+        append(last)
+        append(if (replan.busyDays.size == 1) "El $busy va a tope" else "El $busy van a tope")
+        append(": te propongo pasar a días más tranquilos")
+        replan.moves.forEach { append("\n• ${it.task.title} → ${it.to.dayOfWeek.spanishName()}") }
+    }
+    val n = replan.moves.size
+    return assistant(
+        replanId(replan.weekStart), text,
+        options = listOf(
+            ChatOption(ChatReply.REPLAN_MOVE, if (n == 1) "Moverla" else "Mover las $n"),
+            ChatOption(ChatReply.REPLAN_KEEP, "Lo dejo así")
+        )
+    )
+}
+
+private fun answeredReplanMessages(weekStart: LocalDate, moved: Boolean): List<ChatMessage> {
+    val id = replanId(weekStart)
+    return listOf(
+        assistant(id, "📅 Nueva semana: algunos días iban a tope."),
+        user("$id-answer", if (moved) "Muévelas" else "Lo dejo así"),
+        assistant("$id-done", if (moved) "Hecho, ya están en sus días nuevos. ¡A por la semana! 💪" else "Vale, todo se queda donde estaba. 👍")
+    )
+}
+
+// endregion
+
+// region Seguimiento
+
+private fun followUpQuestion(followUp: FollowUp, today: LocalDate): ChatMessage {
+    val event = followUp.event
+    val total = event.subtasks.size
+    val pending = followUp.pending.take(4).joinToString(", ") { it.title } + if (followUp.pending.size > 4) "…" else ""
+    return assistant(
+        followUp.id,
+        "👀 ¿Cómo vas con «${event.title}» (${spokenDay(event.date, today)})? Llevas ${followUp.done} de $total. Queda: $pending.",
+        options = listOf(ChatOption(ChatReply.FOLLOWUP_OK, "Va bien 👍"), ChatOption(ChatReply.FOLLOWUP_POSTPONE, "Pasarlo una semana"))
+    )
+}
+
+private fun answeredFollowUpMessages(answer: FollowUpAnswer): List<ChatMessage> = listOf(
+    assistant(answer.id, "👀 ¿Cómo vas con «${answer.title}»?"),
+    user("${answer.id}-answer", if (answer.postponed) "Pasarlo una semana" else "Va bien 👍"),
+    assistant(
+        "${answer.id}-done",
+        if (answer.postponed) "Hecho: «${answer.title}» pasa a la semana que viene, a la misma hora. 📆" else "¡Genial! Sigue así. 🙌"
+    )
+)
 
 // endregion

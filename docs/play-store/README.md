@@ -42,6 +42,9 @@ Lo que el código hace hoy:
 | Notas, ingresos, gastos, presupuestos, cuentas de ahorro, repeticiones, avisos, ajustes, chat del asistente | **No** | Solo en el móvil | — |
 | Si hay versión nueva (librería In-App Updates de Google Play) | La consulta la hace Google Play en el móvil; sin datos del usuario | Google Play | Avisar en el chat de que hay actualización |
 | Resumen del correo (remitente, asunto y fragmento de los avisos de Gmail/Outlook/Samsung Email; desactivado de fábrica) | **No** | Solo en el móvil, 48 h como mucho, fuera de la copia de seguridad de Android | Resumen de la mañana y tarjeta de Inicio |
+| Lo que se escribe o dicta en el chat del asistente | **No** (lo entienden reglas en el móvil). El dictado lo hace el servicio de voz del sistema, fuera de la app | Solo en el móvil, una semana | Apuntar, mover y contestar |
+| Fotos de tickets ("Leer un ticket") | **No**: ML Kit lee el texto en el móvil (modelo incluido) | Caché de la app hasta la siguiente foto | Rellenar el gasto |
+| Métricas técnicas de ML Kit (modelo de móvil, rendimiento) | Puede que sí, las envía la librería de Google | Google | Diagnóstico de ML Kit, sin la foto ni el texto |
 
 Respuestas recomendadas:
 
@@ -69,6 +72,14 @@ Respuestas recomendadas:
 - **Publicidad / analítica / SDK de terceros que recojan datos**: ninguno. La librería In-App Updates
   de Google Play (`app-update-ktx`) solo pregunta a la tienda si hay versión nueva y no envía datos
   del usuario; revisa al rellenar el formulario si Play pide declararla (es una librería de Google Play).
+- **ML Kit (reconocimiento de texto de los tickets)**: la foto y el texto no salen del móvil, pero
+  la librería puede enviar a Google métricas técnicas (modelo del móvil, versión, si la lectura
+  funcionó). Google indica en su documentación de ML Kit cómo declararlo en Data safety; normalmente
+  como *Información y rendimiento de la app → Diagnóstico*, recogido, no compartido, para
+  *Analíticas* del propio SDK. Revísalo con la guía actual de ML Kit antes de publicar.
+- **Dictado por voz**: la app abre el dictado del sistema (`RecognizerIntent`) y solo recibe el
+  texto; el audio lo trata el servicio de voz del móvil, no la app, así que no se declara como
+  recogido por Syncro.
 
 ## 4. Permisos sensibles
 

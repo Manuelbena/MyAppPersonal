@@ -9,6 +9,14 @@ import com.syncro.domain.model.RestoreSummary
 import com.syncro.testutil.FakeBudgetRepository
 import com.syncro.testutil.FakeSavingsAccountRepository
 import com.syncro.testutil.FakeSavingsTargetRepository
+import com.syncro.testutil.FakeWorkoutRepository
+import com.syncro.domain.model.WorkoutExercise
+import com.syncro.domain.model.WorkoutRoutine
+import com.syncro.domain.model.WorkoutSession
+import com.syncro.domain.model.WorkoutSet
+import java.time.LocalDateTime
+import kotlinx.coroutines.flow.first
+import org.junit.Assert.assertNull
 import com.syncro.testutil.FakeMovementRepository
 import com.syncro.testutil.FakeNoteRepository
 import com.syncro.testutil.aMovement
@@ -35,10 +43,11 @@ class BackupUseCasesTest {
         val budgets = FakeBudgetRepository()
         val accounts = FakeSavingsAccountRepository(movements, budgets)
         val targets = FakeSavingsTargetRepository()
+        val workouts = FakeWorkoutRepository()
     }
 
-    private fun backupOf(phone: Phone) = CreateBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, phone.targets, JsonBackupCodec())
-    private fun restoreOn(phone: Phone) = RestoreBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, phone.targets, codec)
+    private fun backupOf(phone: Phone) = CreateBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, phone.targets, phone.workouts, JsonBackupCodec())
+    private fun restoreOn(phone: Phone) = RestoreBackupUseCase(phone.notes, phone.movements, phone.budgets, phone.accounts, phone.targets, phone.workouts, codec)
 
     @Test
     fun `una copia hecha en un movil se recupera entera en otro`() = runTest {
@@ -82,6 +91,42 @@ class BackupUseCasesTest {
         restoreOn(new)(text)
 
         assertEquals(null, new.movements.movements.value.getValue("fondo").targetId)
+    }
+
+    @Test
+    fun `las rutinas y los entrenos terminados viajan en la copia, el que esta en curso no`() = runTest {
+        val started = LocalDateTime.of(2026, 12, 1, 18, 0)
+        val bench = WorkoutExercise("e1", "Press banca", listOf(WorkoutSet(62_500, 8, done = true), WorkoutSet(null, 10)), restSeconds = 120, note = "Agarre cerrado")
+        val routine = WorkoutRoutine("r", "Empuje", listOf(bench.copy(sets = listOf(WorkoutSet(reps = 8)))))
+        val done = WorkoutSession("s1", "Empuje", "r", "ev", started, started.plusHours(1), listOf(bench))
+        val running = WorkoutSession("s2", "Pierna", null, null, started.plusDays(1), null, listOf(bench.copy(id = "e2")))
+        val old = Phone().apply {
+            workouts.saveRoutine(routine)
+            workouts.saveSession(done)
+            workouts.saveSession(running)
+        }
+        val new = Phone()
+
+        val summary = restoreOn(new)(backupOf(old)()).getOrThrow()
+
+        assertEquals(1, summary.routines)
+        assertEquals(1, summary.workouts)
+        assertEquals(listOf(routine), new.workouts.observeRoutines().first())
+        assertEquals(listOf(done), new.workouts.observeHistory().first())
+        assertNull(new.workouts.observeActiveSession().first())
+    }
+
+    @Test
+    fun `restaurar no pisa el entreno en curso aunque coincida el id`() = runTest {
+        val started = LocalDateTime.of(2026, 12, 1, 18, 0)
+        val finished = WorkoutSession("s", "Empuje", null, null, started, started.plusHours(1), emptyList())
+        val old = Phone().apply { workouts.saveSession(finished) }
+        val new = Phone().apply { workouts.saveSession(finished.copy(finishedAt = null, name = "En curso")) }
+
+        val summary = restoreOn(new)(backupOf(old)()).getOrThrow()
+
+        assertEquals(0, summary.workouts)
+        assertEquals("En curso", new.workouts.observeActiveSession().first()?.name)
     }
 
     @Test

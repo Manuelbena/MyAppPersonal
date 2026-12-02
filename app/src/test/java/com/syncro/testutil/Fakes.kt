@@ -30,6 +30,9 @@ import com.syncro.domain.repository.RepeatSeriesRepository
 import com.syncro.domain.repository.SavingsAccountRepository
 import com.syncro.domain.repository.SavingsTargetRepository
 import com.syncro.domain.model.SavingsTarget
+import com.syncro.domain.model.WorkoutRoutine
+import com.syncro.domain.model.WorkoutSession
+import com.syncro.domain.repository.WorkoutRepository
 import com.syncro.domain.repository.TaskRepository
 import com.syncro.domain.repository.UserRepository
 import com.syncro.domain.model.User
@@ -301,6 +304,8 @@ class FakeMovementRepository : MovementRepository {
 
     override suspend fun getAllMovements(): List<Movement> = movements.value.values.sortedBy { it.date }
 
+    override fun observeAllMovements(): Flow<List<Movement>> = movements.map { it.values.sortedBy { m -> m.date } }
+
     override suspend fun insertMovement(movement: Movement) {
         movements.update { it + (movement.id to movement) }
     }
@@ -417,4 +422,31 @@ class FakeCalendarFilterRepository : CalendarFilterRepository {
     override suspend fun setHiddenCategories(categories: Set<String>) {
         hiddenCategories.value = categories
     }
+}
+
+class FakeWorkoutRepository : WorkoutRepository {
+    val routines = MutableStateFlow<Map<String, WorkoutRoutine>>(emptyMap())
+    val sessions = MutableStateFlow<Map<String, WorkoutSession>>(emptyMap())
+
+    override fun observeRoutines(): Flow<List<WorkoutRoutine>> = routines.map { it.values.sortedBy { r -> r.position } }
+    override suspend fun getRoutine(id: String): WorkoutRoutine? = routines.value[id]
+    override suspend fun saveRoutine(routine: WorkoutRoutine) {
+        val position = routines.value[routine.id]?.position ?: routines.value.size
+        routines.update { it + (routine.id to routine.copy(position = position)) }
+    }
+    override suspend fun deleteRoutine(id: String) {
+        routines.update { it - id }
+    }
+    override fun observeActiveSession(): Flow<WorkoutSession?> =
+        sessions.map { all -> all.values.filter { !it.isFinished }.maxByOrNull { it.startedAt } }
+    override fun observeHistory(): Flow<List<WorkoutSession>> =
+        sessions.map { all -> all.values.filter { it.isFinished }.sortedByDescending { it.finishedAt } }
+    override suspend fun getSession(id: String): WorkoutSession? = sessions.value[id]
+    override suspend fun saveSession(session: WorkoutSession) {
+        sessions.update { it + (session.id to session) }
+    }
+    override suspend fun deleteSession(id: String) {
+        sessions.update { it - id }
+    }
+    override suspend fun countSaved(): Int = routines.value.size + sessions.value.values.count { it.isFinished }
 }

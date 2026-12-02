@@ -84,7 +84,7 @@ class SettingsViewModel @Inject constructor(
         "Ingresos y gastos exportados ✅"
     }
 
-    /** Copia de notas, movimientos y presupuestos; [write] la guarda donde eligió el usuario. */
+    /** Copia de notas, movimientos, presupuestos, rutinas y entrenos; [write] la guarda donde eligió el usuario. */
     fun createBackup(write: suspend (String) -> Unit) = fileJob {
         write(createBackup())
         "Copia de seguridad guardada ✅"
@@ -95,9 +95,14 @@ class SettingsViewModel @Inject constructor(
         restoreBackup(read()).fold(
             onSuccess = { restored ->
                 if (restored.isEmpty) "La copia estaba vacía"
-                else "Copia restaurada: ${count(restored.notes, "nota", "notas")}, " +
-                    "${count(restored.movements, "movimiento", "movimientos")} y " +
-                    "${count(restored.budgets, "presupuesto", "presupuestos")} ✅"
+                else "Copia restaurada: " + listOfNotNull(
+                    count(restored.notes, "nota", "notas"),
+                    count(restored.movements, "movimiento", "movimientos"),
+                    count(restored.budgets, "presupuesto", "presupuestos"),
+                    // Las de Entrenos solo si la copia las traía (las copias antiguas no)
+                    restored.routines.takeIf { it > 0 }?.let { count(it, "rutina", "rutinas") },
+                    restored.workouts.takeIf { it > 0 }?.let { count(it, "entreno", "entrenos") }
+                ).joinToString().replaceLastComma() + " ✅"
             },
             onFailure = { it.message ?: "No se pudo restaurar la copia" }
         )
@@ -118,6 +123,12 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun count(n: Int, one: String, many: String) = if (n == 1) "1 $one" else "$n $many"
+
+    /** "1 nota, 2 movimientos, 3 presupuestos" → "1 nota, 2 movimientos y 3 presupuestos". */
+    private fun String.replaceLastComma(): String {
+        val index = lastIndexOf(", ")
+        return if (index < 0) this else substring(0, index) + " y " + substring(index + 2)
+    }
 
     // endregion
 

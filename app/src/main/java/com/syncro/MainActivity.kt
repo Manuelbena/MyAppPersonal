@@ -15,6 +15,7 @@ import com.syncro.presentation.theme.SyncroTheme
 
 
 import dagger.hilt.android.AndroidEntryPoint
+import com.syncro.presentation.assistant.AssistantInputMode
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -26,6 +27,8 @@ class MainActivity : ComponentActivity() {
     // El widget de Ahorros pide abrir Ahorros, o su formulario de ingreso o gasto; se consume al navegar
     private var openSavings by mutableStateOf(false)
     private var addMovement by mutableStateOf<MovementType?>(null)
+    // El aviso o el widget piden abrir el chat escribiendo o dictando; se consume al abrirlo
+    private var assistantInput by mutableStateOf<AssistantInputMode?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,6 +47,8 @@ class MainActivity : ComponentActivity() {
                 MainScaffold(
                     openAssistant = openAssistant,
                     onAssistantOpened = { openAssistant = false },
+                    assistantInput = assistantInput,
+                    onAssistantInputHandled = { assistantInput = null },
                     addTask = addTask,
                     onAddTaskOpened = { addTask = false },
                     openSavings = openSavings,
@@ -77,6 +82,9 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra(DigestNotifier.EXTRA_OPEN_ASSISTANT, false) == true) openAssistant = true
         if (intent?.getBooleanExtra(EXTRA_ADD_TASK, false) == true) addTask = true
         if (intent?.getBooleanExtra(EXTRA_OPEN_SAVINGS, false) == true) openSavings = true
+        intent?.getStringExtra(DigestNotifier.EXTRA_ASSISTANT_INPUT)
+            ?.let { name -> AssistantInputMode.entries.firstOrNull { it.name == name } }
+            ?.let { assistantInput = it }
         intent?.getStringExtra(EXTRA_ADD_MOVEMENT)
             ?.let { name -> MovementType.entries.firstOrNull { it.name == name } }
             ?.let { addMovement = it }

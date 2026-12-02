@@ -14,6 +14,8 @@ interface MovementRepository {
     fun observeForPeriod(period: SavingsPeriod, accountId: String? = null): Flow<List<Movement>>
     /** Todos, para exportarlos o guardarlos en una copia. */
     suspend fun getAllMovements(): List<Movement>
+    /** Todos, de todas las cuentas, y otra vez cada vez que cambia alguno (para los cargos fijos). */
+    fun observeAllMovements(): Flow<List<Movement>>
     suspend fun insertMovement(movement: Movement)
     suspend fun deleteMovement(id: String)
     /** Lo apartado para objetivos de ahorro (con [Movement.targetId]), de todas las cuentas y fechas. */

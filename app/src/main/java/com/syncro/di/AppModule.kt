@@ -20,6 +20,7 @@ import com.syncro.data.repository.CalendarFilterRepositoryImpl
 import com.syncro.data.repository.SettingsRepositoryImpl
 import com.syncro.data.repository.SavingsAccountRepositoryImpl
 import com.syncro.data.repository.SavingsTargetRepositoryImpl
+import com.syncro.data.repository.WorkoutRepositoryImpl
 import com.syncro.data.repository.EventRepositoryImpl
 import com.syncro.data.repository.GoogleSyncRepositoryImpl
 import com.syncro.data.repository.MovementRepositoryImpl
@@ -42,6 +43,9 @@ import com.syncro.domain.repository.CalendarFilterRepository
 import com.syncro.domain.repository.SettingsRepository
 import com.syncro.domain.repository.SavingsAccountRepository
 import com.syncro.domain.repository.SavingsTargetRepository
+import com.syncro.domain.repository.WorkoutRepository
+import com.syncro.domain.repository.CommandInterpreter
+import com.syncro.data.assistant.RuleBasedCommandInterpreter
 import com.syncro.domain.repository.EventRepository
 import com.syncro.domain.repository.GoogleSyncRepository
 import com.syncro.domain.repository.MovementRepository
@@ -153,6 +157,16 @@ object AppModule {
     fun provideSavingsTargetRepository(db: SyncroDatabase): SavingsTargetRepository {
         return SavingsTargetRepositoryImpl(db.savingsTargetDao)
     }
+
+    @Provides
+    @Singleton
+    fun provideWorkoutRepository(db: SyncroDatabase): WorkoutRepository {
+        return WorkoutRepositoryImpl(db.workoutDao)
+    }
+
+    // El chat entiende lo que se escribe con reglas en español (gratis, sin red); aquí se cambiaría por un modelo en el móvil
+    @Provides
+    fun provideCommandInterpreter(): CommandInterpreter = RuleBasedCommandInterpreter()
 
     @Provides
     @Singleton

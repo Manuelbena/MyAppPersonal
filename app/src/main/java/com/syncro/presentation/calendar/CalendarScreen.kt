@@ -71,6 +71,8 @@ private val BOTTOM_NAV_SPACE = 120.dp
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CalendarScreen(
+    // Empezar un entreno desde un evento de Deporte (o desde el "+")
+    onOpenWorkouts: (eventId: String?) -> Unit = {},
     viewModel: CalendarViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -199,6 +201,7 @@ fun CalendarScreen(
                             items = uiState.events[panelDate] ?: emptyList(),
                             onClose = null,
                             onEditEvent = { selectedEventForEdit = it },
+                            onStartWorkout = { onOpenWorkouts(it) },
                             viewModel = viewModel,
                             modifier = Modifier
                                 .fillMaxSize()
@@ -220,6 +223,10 @@ fun CalendarScreen(
                 viewModel.onDateSelected(null)
                 selectedEventForEdit = it
             },
+            onStartWorkout = {
+                viewModel.onDateSelected(null)
+                onOpenWorkouts(it)
+            },
             viewModel = viewModel
         )
     }
@@ -239,6 +246,10 @@ fun CalendarScreen(
             onNoteClick = {
                 showAddItemSheet = false
                 showAddNoteSheet = true
+            },
+            onWorkoutClick = {
+                showAddItemSheet = false
+                onOpenWorkouts(null)
             }
         )
     }
@@ -294,6 +305,7 @@ fun DayDetailsDialog(
     items: List<SyncroItem>,
     onDismiss: () -> Unit,
     onEditEvent: (SyncroItem.Event) -> Unit,
+    onStartWorkout: (eventId: String) -> Unit = {},
     viewModel: CalendarViewModel
 ) {
     BasicAlertDialog(
@@ -314,6 +326,7 @@ fun DayDetailsDialog(
                     items = items,
                     onClose = onDismiss,
                     onEditEvent = onEditEvent,
+                    onStartWorkout = onStartWorkout,
                     viewModel = viewModel,
                     modifier = Modifier
                         .padding(24.dp)
@@ -335,6 +348,7 @@ fun DayDetailsContent(
     items: List<SyncroItem>,
     onClose: (() -> Unit)?,
     onEditEvent: (SyncroItem.Event) -> Unit,
+    onStartWorkout: (eventId: String) -> Unit = {},
     viewModel: CalendarViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -382,6 +396,10 @@ fun DayDetailsContent(
                 onDeleteFollowing = {
                     selectedEventId = null
                     viewModel.deleteEventAndFollowing(event.id)
+                },
+                onStartWorkout = {
+                    selectedEventId = null
+                    onStartWorkout(event.id)
                 }
             )
         }

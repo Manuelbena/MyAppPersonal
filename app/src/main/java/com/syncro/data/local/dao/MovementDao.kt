@@ -22,6 +22,9 @@ interface MovementDao {
     @Query("SELECT * FROM movements ORDER BY date")
     suspend fun getAll(): List<MovementEntity>
 
+    @Query("SELECT * FROM movements ORDER BY date")
+    fun observeAll(): Flow<List<MovementEntity>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMovement(movement: MovementEntity)
 

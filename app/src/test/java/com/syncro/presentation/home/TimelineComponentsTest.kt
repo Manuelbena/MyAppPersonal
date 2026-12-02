@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
@@ -21,6 +24,8 @@ import com.syncro.presentation.home.components.EventCard
 import com.syncro.presentation.home.components.NowIndicator
 import com.syncro.presentation.home.components.QuickTaskContent
 import com.syncro.presentation.home.components.DayTasks
+import com.syncro.presentation.home.components.FreeGapRow
+import com.syncro.domain.model.FreeGap
 import com.syncro.presentation.home.components.TaskRow
 import com.syncro.testutil.DAY
 import com.syncro.testutil.aTask
@@ -34,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.time.LocalDate
+import java.time.LocalTime
 
 /** Cómo se ven las horas en el timeline y el formulario de tarea rápida. */
 @RunWith(RobolectricTestRunner::class)
@@ -200,6 +206,41 @@ class TimelineComponentsTest {
     }
 
     @Test
+    fun `los habitos de cuidado van aparte en Cuidarme, despues de las demas`() {
+        compose.setContent {
+            DayTasks(
+                tasks = listOf(
+                    aTask(id = "1", title = "Beber 2 L de agua"),
+                    aTask(id = "2", title = "Llamar al banco"),
+                    aTask(id = "3", title = "Estirar 10 min", isCompleted = true)
+                ),
+                onToggle = {},
+                onClick = {}
+            )
+        }
+
+        compose.onNodeWithText("🌿 Cuidarme").assertIsDisplayed()
+        compose.onNodeWithText("1 de 2").assertIsDisplayed()
+        val bank = compose.onNodeWithText("Llamar al banco").fetchSemanticsNode().boundsInRoot.top
+        val selfCare = compose.onNodeWithText("🌿 Cuidarme").fetchSemanticsNode().boundsInRoot.top
+        val water = compose.onNodeWithText("Beber 2 L de agua").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(bank < selfCare && selfCare < water)
+    }
+
+    @Test
+    fun `un hueco libre propone entrenar solo si se le pasa y si da tiempo`() {
+        var trained = 0
+        compose.setContent {
+            Column {
+                FreeGapRow(FreeGap(at("17:00"), at("18:30")), onWorkout = { trained++ }) {}
+            }
+        }
+
+        compose.onNodeWithText("🏋️ Entrenar").performClick()
+        assertEquals(1, trained)
+    }
+
+    @Test
     fun `añadir tarea desde la lista guarda con intro y deja el campo para otra`() {
         val added = mutableListOf<String>()
         compose.setContent {
@@ -259,5 +300,112 @@ class TimelineComponentsTest {
         }
 
         compose.onNodeWithContentDescription("Ahora, 11:00").assertDoesNotExist()
+    }
+
+    // region Atajos: deslizar y arrastrar
+
+    private fun showTasks(onToggle: (SyncroItem.Task) -> Unit = {}, onDelete: (SyncroItem.Task) -> Unit = {}) {
+        compose.setContent {
+            DayTasks(
+                tasks = listOf(aTask(id = "t1", title = "Llamar al banco", date = DAY)),
+                onToggle = onToggle,
+                onClick = {},
+                onDelete = onDelete
+            )
+        }
+    }
+
+    @Test
+    fun `deslizar una tarea a la derecha la borra`() {
+        var deleted: SyncroItem.Task? = null
+        showTasks(onDelete = { deleted = it })
+
+        compose.onNodeWithText("Llamar al banco").performTouchInput { swipeRight() }
+        compose.mainClock.advanceTimeBy(500)
+
+        assertEquals("t1", deleted?.id)
+    }
+
+    @Test
+    fun `deslizar una tarea a la izquierda la marca y deslizar poco no hace nada`() {
+        var toggled = 0
+        var deleted = false
+        showTasks(onToggle = { toggled++ }, onDelete = { deleted = true })
+
+        compose.onNodeWithText("Llamar al banco").performTouchInput { swipeLeft() }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithText("Llamar al banco").performTouchInput { swipeRight(startX = centerX, endX = centerX + 40f) }
+        compose.mainClock.advanceTimeBy(500)
+
+        assertEquals(1, toggled)
+        assertTrue(!deleted)
+    }
+
+    @Test
+    fun `mantener pulsado un evento y arrastrarlo hacia abajo lo pasa mas tarde`() {
+        var moved: Pair<String, LocalTime>? = null
+        compose.setContent {
+            DayTimeline(
+                events = listOf(
+                    anEvent(id = "a", title = "Reunión", startTime = at("10:00"), endTime = at("11:00")),
+                    anEvent(id = "b", title = "Comida", startTime = at("14:00"), endTime = at("15:00"))
+                ),
+                day = DAY,
+                now = DAY.atTime(8, 0),
+                window = DayWindow(at("09:00"), at("21:00")),
+                gaps = emptyMap(),
+                onAddInGap = {},
+                onSubtaskToggle = { _, _ -> },
+                onToggleEvent = {},
+                onEventClick = {},
+                onMoveEvent = { event, start -> moved = event.id to start }
+            )
+        }
+        val meal = compose.onNodeWithText("Comida").fetchSemanticsNode().boundsInRoot
+        val meeting = compose.onNodeWithText("Reunión").fetchSemanticsNode().boundsInRoot
+
+        compose.onNodeWithText("Reunión").performTouchInput {
+            down(center)
+            advanceEventTime(1_000)
+            // Hasta la altura de la comida (y un poco más): pasa a esa hora o después
+            moveBy(androidx.compose.ui.geometry.Offset(0f, meal.top - meeting.top + 10f))
+            up()
+        }
+
+        assertEquals("a", moved?.first)
+        assertTrue("Movida a ${moved?.second}", !moved!!.second.isBefore(at("14:00")))
+    }
+
+    // endregion
+
+    // Al deslizar un evento solo se mueve la tarjeta: la hora y la línea del tiempo se quedan quietas
+    @Test
+    fun `deslizar un evento mueve la tarjeta pero no la hora de la linea del tiempo`() {
+        compose.setContent {
+            DayTimeline(
+                events = listOf(anEvent(title = "Reunión", startTime = at("10:00"), endTime = at("11:00"))),
+                day = DAY,
+                now = DAY.atTime(8, 0),
+                window = DayWindow(at("09:00"), at("21:00")),
+                gaps = emptyMap(),
+                onAddInGap = {},
+                onSubtaskToggle = { _, _ -> },
+                onToggleEvent = {},
+                onEventClick = {},
+                onDeleteEvent = {}
+            )
+        }
+        val timeBefore = compose.onNodeWithText("10:00").fetchSemanticsNode().boundsInRoot
+        val cardBefore = compose.onNodeWithText("Reunión").fetchSemanticsNode().boundsInRoot
+
+        compose.onNodeWithText("Reunión").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(60f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(60f, 0f))
+        }
+
+        assertEquals(timeBefore, compose.onNodeWithText("10:00").fetchSemanticsNode().boundsInRoot)
+        assertTrue(compose.onNodeWithText("Reunión").fetchSemanticsNode().boundsInRoot.left > cardBefore.left)
+        compose.onNodeWithText("Reunión").performTouchInput { up() }
     }
 }

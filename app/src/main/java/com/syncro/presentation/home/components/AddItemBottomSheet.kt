@@ -10,6 +10,8 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FlashOn
+import androidx.compose.material.icons.outlined.FitnessCenter
+import com.syncro.presentation.theme.Pink500
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,7 +31,9 @@ fun AddItemBottomSheet(
     onDismiss: () -> Unit,
     onQuickTaskClick: () -> Unit,
     onDetailedEventClick: () -> Unit,
-    onNoteClick: () -> Unit
+    onNoteClick: () -> Unit,
+    // Empezar un entreno (rutina con series, kg y repeticiones); null = no se ofrece
+    onWorkoutClick: (() -> Unit)? = null
 ) {
     AddOptionsSheet(title = "Crear nuevo", onDismiss = onDismiss) {
         AddOptionItem(
@@ -59,6 +63,18 @@ fun AddItemBottomSheet(
             iconColor = Amber500,
             onClick = onNoteClick
         )
+
+        onWorkoutClick?.let { onClick ->
+            Spacer(modifier = Modifier.height(16.dp))
+
+            AddOptionItem(
+                title = "Entreno",
+                description = "Empieza una rutina y apunta cada serie: kg y repeticiones.",
+                icon = Icons.Outlined.FitnessCenter,
+                iconColor = Pink500,
+                onClick = onClick
+            )
+        }
     }
 }
 

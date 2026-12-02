@@ -51,10 +51,11 @@ class AddEventContentTest {
 
     private var saved: Saved? = null
 
-    private fun showForm(eventToEdit: SyncroItem.Event? = null) {
+    private fun showForm(eventToEdit: SyncroItem.Event? = null, initialTitle: String? = null) {
         compose.setContent {
             AddEventContent(
                 eventToEdit = eventToEdit,
+                initialTitle = initialTitle,
                 onDismiss = {},
                 onSave = { title, _, _, date, endDate, start, end, category, color, _, subtasks, _, _, reminder ->
                     saved = Saved(title, date, endDate, start, end, category, color, subtasks, reminder)
@@ -89,6 +90,16 @@ class AddEventContentTest {
         compose.onNodeWithText("Guardar").performClick()
 
         assertEquals("Salud", saved?.category)
+    }
+
+    @Test
+    fun `un evento de Deporte no se llena de ejercicios, las subtareas son solo las del usuario`() {
+        showForm(initialTitle = "Gym pierna")
+
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals("Deporte", saved?.category)
+        assertEquals(emptyList<String>(), saved?.subtasks)
     }
 
     @Test

@@ -36,6 +36,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
+import com.syncro.presentation.workouts.WorkoutsScreen
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.imePadding
+import com.syncro.presentation.assistant.AssistantInputMode
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import com.syncro.presentation.AuthViewModel
 import com.syncro.presentation.SessionState
 import com.syncro.presentation.assistant.AssistantMainScreen
@@ -64,7 +74,7 @@ import com.syncro.presentation.theme.ThemeViewModel
 /** Pantallas que se abren "encima" de otra (entran por la derecha) y ocultan la barra inferior. */
 private val PAGE_ROUTES = setOf(
     AppScreen.NotesList.route, AppScreen.Settings.route, AppScreen.Legal.route, AppScreen.SavingsBudgets.route,
-    AppScreen.MailDigest.route
+    AppScreen.MailDigest.route, AppScreen.Workouts.route
 )
 
 /** Ritmo de las transiciones de página (libreta) y de la barra inferior, que van a la vez. */
@@ -73,11 +83,15 @@ private fun <T> pushSpec() = tween<T>(durationMillis = 400, easing = FastOutSlow
 // Diseño a pantalla completa: la barra inferior flota sobre el contenido, así que el padding del
 // Scaffold se ignora a propósito (cada pantalla deja su propio margen inferior)
 @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainScaffold(
     // La notificación de pendientes pide abrir el chat del asistente
     openAssistant: Boolean = false,
     onAssistantOpened: () -> Unit = {},
+    // Abrir el chat escribiendo o dictando (aviso del día, widget)
+    assistantInput: AssistantInputMode? = null,
+    onAssistantInputHandled: () -> Unit = {},
     // El "+" del widget pide abrir la hoja de nueva tarea en Inicio
     addTask: Boolean = false,
     onAddTaskOpened: () -> Unit = {},
@@ -113,11 +127,14 @@ fun MainScaffold(
                        currentRoute != AppScreen.Legal.route &&
                        currentRoute != AppScreen.SavingsBudgets.route &&
                        currentRoute != AppScreen.MailDigest.route &&
+                       currentRoute != AppScreen.Workouts.route &&
                        currentRoute != AppScreen.Onboarding.route
     // Mientras la barra se oculta con animación, sigue marcando la sección de la que se viene
     var lastBottomRoute by remember { mutableStateOf(currentRoute) }
     // "Apuntar nómina" en el chat: Ahorros abre el formulario de ingreso con la categoría Nómina
     var openSalaryForm by remember { mutableStateOf(false) }
+    // Lo que tapa la barra flotante desde abajo: el chat deja su caja de escribir justo encima
+    var floatingNavSpace by remember { mutableStateOf(120.dp) }
     // Ingreso o gasto pedido desde el widget de Ahorros: Ahorros abre ese formulario
     var openMovementForm by remember { mutableStateOf<MovementType?>(null) }
     if (bottomNavItems.any { it.route == currentRoute }) lastBottomRoute = currentRoute
@@ -160,19 +177,24 @@ fun MainScaffold(
                     }
                 }
                 LaunchedEffect(addTask, session) {
-                    if (addTask && session is SessionState.LoggedIn && navController.currentDestination?.route != AppScreen.Home.route) {
+                    if (addTask && session is SessionState.LoggedIn) {
+                        // En frío (desde el widget o un aviso) el NavHost aún no tiene grafo: se espera a que lo tenga
+                        navController.currentBackStackEntryFlow.first()
+                        if (navController.currentDestination?.route == AppScreen.Home.route) return@LaunchedEffect
                         navigateToTab(AppScreen.Home)
                     }
                 }
                 LaunchedEffect(openSavings, addMovement, session) {
                     if ((openSavings || addMovement != null) && session is SessionState.LoggedIn) {
+                        navController.currentBackStackEntryFlow.first()
                         addMovement?.let { openMovementForm = it }
                         navigateToTab(AppScreen.Savings)
                         onSavingsOpened()
                     }
                 }
-                LaunchedEffect(openAssistant, session) {
-                    if (openAssistant && session is SessionState.LoggedIn) {
+                LaunchedEffect(openAssistant, assistantInput, session) {
+                    if ((openAssistant || assistantInput != null) && session is SessionState.LoggedIn) {
+                        navController.currentBackStackEntryFlow.first()
                         navigateToTab(AppScreen.Assistant)
                         onAssistantOpened()
                     }
@@ -182,7 +204,8 @@ fun MainScaffold(
                     bottomBar = {
                         // Entra y sale deslizándose al ritmo de la pantalla, en vez de aparecer de golpe
                         AnimatedVisibility(
-                            visible = showBottomBar,
+                            // Con el teclado abierto (escribiendo en el chat, una tarea…) la barra se aparta
+                            visible = showBottomBar && !WindowInsets.isImeVisible,
                             enter = slideInVertically(pushSpec()) { it } + fadeIn(pushSpec()),
                             exit = slideOutVertically(pushSpec()) { it } + fadeOut(pushSpec())
                         ) {
@@ -193,7 +216,8 @@ fun MainScaffold(
                                     currentRoute = lastBottomRoute,
                                     badges = mapOf(AppScreen.Assistant.route to assistantUnread),
                                     onItemClick = navigateToTab,
-                                    modifier = Modifier.widthIn(max = 560.dp)
+                                    modifier = Modifier.widthIn(max = 560.dp),
+                                    onOccupiedHeight = { floatingNavSpace = it }
                                 )
                             }
                         }
@@ -205,7 +229,9 @@ fun MainScaffold(
                     NavHost(
                         navController = navController,
                         startDestination = startDestination,
-                        modifier = Modifier.fillMaxSize(),
+                        // Con el teclado abierto, las pantallas acaban justo encima de él (la ventana no se
+                        // desplaza: adjustResize en el manifiesto); los formularios en hojas llevan lo suyo
+                        modifier = Modifier.fillMaxSize().imePadding(),
                         enterTransition = {
                             val initialRoute = initialState.destination.route
                             val targetRoute = targetState.destination.route
@@ -297,8 +323,23 @@ fun MainScaffold(
                              onQuickTaskOpened = onAddTaskOpened,
                              onNavigateToNotes = { navController.navigate(AppScreen.NotesList.route) },
                              onNavigateToSavings = { navigateToTab(AppScreen.Savings) },
-                             onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) }
+                             onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) },
+                             onOpenWorkouts = { eventId -> navController.navigate(workoutsRoute(eventId)) }
                          )
+                    }
+                    // Entrenos: una página encima de Inicio o del Calendario (con el evento de Deporte, si viene de uno)
+                    composable(
+                        AppScreen.Workouts.route,
+                        arguments = listOf(navArgument("eventId") { type = NavType.StringType; nullable = true; defaultValue = null }),
+                        enterTransition = { slideInHorizontally(pushSpec()) { it } },
+                        popExitTransition = { slideOutHorizontally(pushSpec()) { it } }
+                    ) { entry ->
+                        ReadableWidth(maxWidth = 720.dp) {
+                            WorkoutsScreen(
+                                eventId = entry.arguments?.getString("eventId"),
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
                     // Resumen del correo: una página encima de Inicio o de Ajustes
                     composable(
@@ -352,7 +393,7 @@ fun MainScaffold(
                         }
                     }
                     composable(AppScreen.Calendar.route) {
-                         CalendarScreen()
+                         CalendarScreen(onOpenWorkouts = { eventId -> navController.navigate(workoutsRoute(eventId)) })
                     }
                     composable(AppScreen.Savings.route) {
                         ReadableWidth(maxWidth = 720.dp) {
@@ -380,15 +421,18 @@ fun MainScaffold(
                         }
                     }
                     composable(AppScreen.Assistant.route) {
-                        ReadableWidth {
+                        // El chat deja su caja de escribir justo encima de la barra flotante (medida, no supuesta)
+                        CompositionLocalProvider(LocalFloatingNavSpace provides floatingNavSpace) { ReadableWidth {
                             AssistantMainScreen(
                                 viewModel = assistantViewModel,
+                                inputMode = assistantInput,
+                                onInputModeHandled = onAssistantInputHandled,
                                 onRegisterSalary = {
                                     openSalaryForm = true
                                     navigateToTab(AppScreen.Savings)
                                 }
                             )
-                        }
+                        } }
                     }
                     }
                 }

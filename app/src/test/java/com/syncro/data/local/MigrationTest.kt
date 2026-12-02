@@ -207,6 +207,22 @@ class MigrationTest {
         assertTrue(db.savingsTargetDao.getAll().isEmpty())
     }
 
+    @Test
+    fun `migrar de la version 19 conserva todo y crea Entrenos vacio`() = runTest {
+        createDatabase(Schema19.CREATE_STATEMENTS, Schema19.VERSION) {
+            execSQL("INSERT INTO accounts (id, name, color, position, isActive) VALUES ('main', 'Principal', -1, 0, 1)")
+            execSQL("INSERT INTO movements (id, type, amountCents, category, date, note, repeatsMonthly, accountId, targetId) VALUES ('m1', 'EXPENSE', 1500, 'GROCERIES', ${DAY.toEpochDay()}, NULL, 0, 'main', NULL)")
+            insertEvent("gym", "18:00", "19:30")
+        }
+
+        val db = openCurrentVersion()
+
+        assertEquals("m1", db.movementDao.getAll().single().id)
+        assertEquals("gym", db.eventDao.getEventById("gym")?.id)
+        assertEquals(0, db.workoutDao.countRoutines())
+        assertEquals(0, db.workoutDao.countFinishedSessions())
+    }
+
     // Sin borrado automático (solo para versiones 1–6), olvidar una migración haría fallar la
     // app al actualizar: la cadena tiene que ir de la 7 a la versión actual sin huecos
     @Test

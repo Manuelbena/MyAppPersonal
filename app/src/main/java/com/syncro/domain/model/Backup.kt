@@ -1,7 +1,7 @@
 package com.syncro.domain.model
 
 /*
- * Lo que solo existe en el móvil (notas, ingresos y gastos, presupuestos) y por eso se puede
+ * Lo que solo existe en el móvil (notas, ingresos y gastos, presupuestos, rutinas y entrenos) y por eso se puede
  * exportar o guardar en una copia. Tareas y eventos ya están en la cuenta de Google.
  */
 
@@ -13,12 +13,16 @@ data class BackupContent(
     /** Las cuentas de ahorro; vacío en las copias de antes de las cuentas (todo va a la principal). */
     val accounts: List<SavingsAccount> = emptyList(),
     /** Los objetivos de ahorro; vacío en las copias de antes de los objetivos. */
-    val targets: List<SavingsTarget> = emptyList()
+    val targets: List<SavingsTarget> = emptyList(),
+    /** Las rutinas de Entrenos; vacío en las copias de antes de los entrenos. */
+    val routines: List<WorkoutRoutine> = emptyList(),
+    /** Los entrenos terminados (el que esté en curso no viaja); vacío en las copias de antes de los entrenos. */
+    val workouts: List<WorkoutSession> = emptyList()
 )
 
 /** Cuántas cosas se recuperaron al restaurar una copia. */
-data class RestoreSummary(val notes: Int, val movements: Int, val budgets: Int) {
-    val isEmpty: Boolean get() = notes == 0 && movements == 0 && budgets == 0
+data class RestoreSummary(val notes: Int, val movements: Int, val budgets: Int, val routines: Int = 0, val workouts: Int = 0) {
+    val isEmpty: Boolean get() = notes == 0 && movements == 0 && budgets == 0 && routines == 0 && workouts == 0
 }
 
 class InvalidBackupException : IllegalArgumentException("Este archivo no es una copia de Syncro")

@@ -26,6 +26,8 @@ sealed class AppScreen(val route: String, val title: String, val icon: ImageVect
     object Onboarding : AppScreen("onboarding", "Bienvenida", Icons.Outlined.AutoAwesome)
     /** Activar y gestionar el resumen del correo (desde Ajustes y desde su tarjeta en Inicio). */
     object MailDigest : AppScreen("mail_digest", "Resumen del correo", Icons.Outlined.Settings)
+    /** Entrenos: rutinas, entreno en curso e historial; con un evento de Deporte se abre con [workoutsRoute]. */
+    object Workouts : AppScreen("workouts?eventId={eventId}", "Entrenos", Icons.Outlined.Home)
     /** Un documento legal; se abre con [legalRoute]. */
     object Legal : AppScreen("legal/{doc}", "Legal", Icons.Outlined.Settings)
 }
@@ -38,3 +40,6 @@ val bottomNavItems = listOf(
     AppScreen.Assistant
 )
 fun legalRoute(document: LegalDocumentId) = "legal/${document.name}"
+
+/** Entrenos; con [eventId], el entreno que se empiece queda unido a ese evento de Deporte. */
+fun workoutsRoute(eventId: String? = null) = if (eventId == null) "workouts" else "workouts?eventId=$eventId"

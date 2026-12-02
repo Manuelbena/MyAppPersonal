@@ -126,6 +126,8 @@ fun TodayWidgetContent(agenda: TodayAgenda) {
                     maxLines = 1
                 )
             }
+            DictateButton()
+            Spacer(GlanceModifier.width(8.dp))
             AddTaskButton()
         }
         Spacer(GlanceModifier.height(12.dp))
@@ -232,4 +234,30 @@ private fun eventTime(event: SyncroItem.Event, today: LocalDate): String = when 
 /** Abre la app en la hoja de nueva tarea (ver MainActivity). */
 private fun addTaskIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
     .putExtra(MainActivity.EXTRA_ADD_TASK, true)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+
+/** Micro: abre el chat del asistente dictando ("mañana dentista a las 5"). */
+@Composable
+private fun DictateButton() {
+    Box(
+        modifier = GlanceModifier
+            .size(40.dp)
+            .cornerRadius(20.dp)
+            .background(GlanceTheme.colors.secondaryContainer)
+            .clickable(actionStartActivity(dictateIntent(LocalContext.current))),
+        contentAlignment = Alignment.Center
+    ) {
+        Image(
+            provider = ImageProvider(R.drawable.ic_widget_mic),
+            contentDescription = "Dictar al asistente",
+            colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
+            modifier = GlanceModifier.size(22.dp)
+        )
+    }
+}
+
+/** Abre la app en el chat del asistente, dictando (ver MainActivity). */
+private fun dictateIntent(context: Context): Intent = Intent(context, MainActivity::class.java)
+    .putExtra(com.syncro.data.notifications.DigestNotifier.EXTRA_OPEN_ASSISTANT, true)
+    .putExtra(com.syncro.data.notifications.DigestNotifier.EXTRA_ASSISTANT_INPUT, "VOICE")
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

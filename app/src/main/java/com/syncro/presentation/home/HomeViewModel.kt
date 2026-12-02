@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
+import com.syncro.presentation.components.toDisplayTime
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -167,6 +168,8 @@ sealed interface HomeUndo {
     data class CompletedTask(val taskId: String) : HomeUndo
     /** Tareas atrasadas pasadas a hoy: deshacer las devuelve a su día ([originalDates]: id → día). */
     data class MovedToToday(val originalDates: Map<String, LocalDate>) : HomeUndo
+    /** Un evento arrastrado a otra hora en el timeline: [originalStart] es la hora a la que vuelve. */
+    data class MovedEvent(val eventId: String, val originalStart: LocalTime) : HomeUndo
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -202,7 +205,8 @@ class HomeViewModel @Inject constructor(
     private val saveEventExpenseUseCase: SaveEventExpenseUseCase,
     getSettingsUseCase: GetSettingsUseCase,
     observeOverdueTasksUseCase: ObserveOverdueTasksUseCase,
-    private val moveTasksUseCase: MoveTasksUseCase
+    private val moveTasksUseCase: MoveTasksUseCase,
+    private val rescheduleEventUseCase: com.syncro.domain.usecase.RescheduleEventUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState(today = LocalDate.now(clock)))
@@ -584,6 +588,14 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /** Arrastrado en el timeline a otra hora (mismo día, misma duración), con "Deshacer". */
+    fun moveEvent(eventId: String, newStart: LocalTime) {
+        viewModelScope.launch {
+            val originalStart = rescheduleEventUseCase(eventId, newStart)?.toLocalTime() ?: return@launch
+            _effect.send(HomeEffect.OfferUndo("Movido a las ${newStart.toDisplayTime()}", HomeUndo.MovedEvent(eventId, originalStart)))
+        }
+    }
+
     /** Se quita al momento pero no se borra en Google hasta que pasa el aviso de "Deshacer". */
     fun deleteEvent(eventId: String) {
         viewModelScope.launch {
@@ -628,6 +640,10 @@ class HomeViewModel @Inject constructor(
                 }
                 is HomeUndo.CompletedTask -> {
                     toggleTaskCompletionUseCase(action.taskId)
+                    true
+                }
+                is HomeUndo.MovedEvent -> {
+                    rescheduleEventUseCase(action.eventId, action.originalStart)
                     true
                 }
                 is HomeUndo.MovedToToday -> {

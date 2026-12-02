@@ -19,7 +19,10 @@ fun defaultReminderFor(category: String, isAllDay: Boolean): Int? = when (catego
     else -> null
 }
 
-/** Subtareas que suelen hacer falta en un evento de [category] (vacío si no hay ninguna típica). */
+/**
+ * Subtareas que suelen hacer falta en un evento de [category] (vacío si no hay ninguna típica).
+ * En Deporte, lo que hay que llevar: los ejercicios van en las rutinas de Entrenos ([WorkoutRoutine]).
+ */
 fun suggestedSubtasksFor(category: String): List<String> = when (category) {
     "Salud" -> listOf("Llevar la tarjeta sanitaria", "Apuntar las dudas", "Llevar informes o recetas")
     "Deporte" -> listOf("Preparar la bolsa", "Llevar agua", "Toalla y candado")

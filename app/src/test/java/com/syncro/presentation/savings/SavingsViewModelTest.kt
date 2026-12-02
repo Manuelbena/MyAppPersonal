@@ -71,6 +71,7 @@ class SavingsViewModelTest {
         saveAccountUseCase = SaveSavingsAccountUseCase(accounts),
         deleteAccountUseCase = DeleteSavingsAccountUseCase(accounts),
         observeTargetsUseCase = ObserveSavingsTargetsUseCase(targets, repository, clock),
+        observeRecurringChargesUseCase = com.syncro.domain.usecase.ObserveRecurringChargesUseCase(repository, clock),
         saveTargetUseCase = SaveSavingsTargetUseCase(targets),
         deleteTargetUseCase = DeleteSavingsTargetUseCase(targets, repository),
         clock = clock

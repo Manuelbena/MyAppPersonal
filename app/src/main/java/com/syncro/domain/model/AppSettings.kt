@@ -36,6 +36,12 @@ data class AssistantSettings(
     val dayLoadEnabled: Boolean = true,
     /** Contar los entrenos en el resumen de la semana y animar si se llevan días sin entrenar. */
     val workoutsEnabled: Boolean = true,
+    /** Avisar de suscripciones y cargos que se repiten cada mes, y preguntar si se siguen usando. */
+    val leaksEnabled: Boolean = true,
+    /** Los lunes, proponer pasar las tareas de los días a tope a los más tranquilos. */
+    val replanEnabled: Boolean = true,
+    /** Preguntar cómo va algo grande que se acerca (un evento con varias subtareas). */
+    val followUpsEnabled: Boolean = true,
     /** Mostrar la frase del día en Inicio. */
     val dailyQuoteEnabled: Boolean = true,
     /** Mostrar en Inicio el balance del mes y si algún presupuesto va justo. Apagado de fábrica: es dinero. */

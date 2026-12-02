@@ -36,12 +36,14 @@ class SaveTaskUseCase @Inject constructor(
         categoryText: String? = null,
         categoryColor: ArgbColor? = null,
         repeat: Recurrence? = null,
-        reminderMinutes: Int? = null
+        reminderMinutes: Int? = null,
+        // El id de la tarea nueva, si quien la crea necesita saberlo (para deshacer); si no, uno nuevo
+        id: String? = null
     ): Result<Unit> {
         if (title.isBlank()) return Result.failure(BlankTitleException())
 
         val task = SyncroItem.Task(
-            id = UUID.randomUUID().toString(),
+            id = id ?: UUID.randomUUID().toString(),
             title = title.toSentenceCase(),
             description = description.toSentenceCase(),
             date = date,

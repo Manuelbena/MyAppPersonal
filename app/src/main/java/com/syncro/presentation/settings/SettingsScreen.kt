@@ -435,6 +435,27 @@ fun SettingsContent(
                             onCheckedChange = { on -> onAssistantChange { it.copy(workoutsEnabled = on) } }
                         )
                         SettingsDivider()
+                        SwitchRow(
+                            title = "Replanificar la semana",
+                            subtitle = "Los lunes te propone pasar tareas de los días a tope a los más tranquilos",
+                            checked = assistant.replanEnabled,
+                            onCheckedChange = { on -> onAssistantChange { it.copy(replanEnabled = on) } }
+                        )
+                        SettingsDivider()
+                        SwitchRow(
+                            title = "Cosas grandes",
+                            subtitle = "Te pregunta cómo vas con lo que se acerca y tiene varias subtareas (una mudanza, un viaje)",
+                            checked = assistant.followUpsEnabled,
+                            onCheckedChange = { on -> onAssistantChange { it.copy(followUpsEnabled = on) } }
+                        )
+                        SettingsDivider()
+                        SwitchRow(
+                            title = "Suscripciones y cargos fijos",
+                            subtitle = "Te dice cuánto pagas cada mes sin darte cuenta y si sigues usando cada suscripción",
+                            checked = assistant.leaksEnabled,
+                            onCheckedChange = { on -> onAssistantChange { it.copy(leaksEnabled = on) } }
+                        )
+                        SettingsDivider()
                         SettingsRow(
                             title = "Día de nómina",
                             subtitle = "El día que cobras te ayuda a organizar el dinero del mes",
@@ -461,7 +482,7 @@ fun SettingsContent(
                             SettingsDivider()
                             SettingsRow(
                                 title = "Hacer copia de seguridad",
-                                subtitle = "Notas, ingresos, gastos y presupuestos en un archivo. Guárdalo en Drive o en tu móvil",
+                                subtitle = "Notas, ingresos, gastos, presupuestos, rutinas y entrenos en un archivo. Guárdalo en Drive o en tu móvil",
                                 onClick = onBackup,
                                 trailing = { DataActionIcon(Icons.Outlined.Backup) }
                             )
@@ -475,7 +496,7 @@ fun SettingsContent(
                         }
                         Text(
                             "Tus tareas y eventos no hace falta copiarlos: ya están en tu cuenta de Google. " +
-                                "Las notas, ingresos, gastos y presupuestos solo están en este móvil.",
+                                "Las notas, ingresos, gastos, presupuestos, rutinas y entrenos solo están en este móvil.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 8.dp)
@@ -589,6 +610,9 @@ private fun assistantSummary(assistant: AssistantSettings): String = listOfNotNu
     "Presupuestos".takeIf { assistant.budgetAlertsEnabled },
     "Solapes".takeIf { assistant.dayLoadEnabled },
     "Entrenos".takeIf { assistant.workoutsEnabled },
+    "Semana".takeIf { assistant.replanEnabled },
+    "Seguimiento".takeIf { assistant.followUpsEnabled },
+    "Suscripciones".takeIf { assistant.leaksEnabled },
     assistant.paydayDay?.let { "Nómina día $it" }
 ).joinToString(" · ").ifEmpty { "Sin preguntas" }
 
@@ -872,6 +896,13 @@ private fun LogoutDialog(loss: DataLossSummary, isLoggingOut: Boolean, onConfirm
                         color = MaterialTheme.colorScheme.error
                     )
                 }
+                if (loss.workouts > 0) {
+                    Text(
+                        "⚠️ Las rutinas y entrenos solo se guardan en el móvil: perderás ${workouts(loss.workouts)}.",
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         },
         confirmButton = {
@@ -886,6 +917,7 @@ private fun LogoutDialog(loss: DataLossSummary, isLoggingOut: Boolean, onConfirm
 private fun changes(n: Int) = if (n == 1) "Tienes 1 cambio" else "Tienes $n cambios"
 private fun notes(n: Int) = if (n == 1) "1 nota" else "$n notas"
 private fun movements(n: Int) = if (n == 1) "1 movimiento" else "$n movimientos"
+private fun workouts(n: Int) = if (n == 1) "1 rutina o entreno" else "$n rutinas y entrenos"
 
 // endregion
 

@@ -16,6 +16,10 @@ import com.syncro.domain.model.MoveTarget
 import com.syncro.domain.model.PaydayAnswer
 import com.syncro.domain.model.StuckAnswer
 import com.syncro.domain.model.StuckChoice
+import com.syncro.domain.model.CommandExchange
+import com.syncro.domain.model.ExchangeStatus
+import com.syncro.domain.model.FollowUpAnswer
+import com.syncro.domain.model.LeakAnswer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -86,6 +90,89 @@ class AssistantPreferences @Inject constructor(
     suspend fun saveHabitAnswer(answer: HabitAnswer) {
         val value = listOf(if (answer.accepted) "SI" else "NO", answer.date, answer.weekday.name, answer.title).joinToString(";")
         context.assistantDataStore.edit { it[stringPreferencesKey("$HABIT_PREFIX${answer.key}")] = value }
+    }
+
+    /**
+     * Lo escrito o dictado en el chat y lo contestado (clave `cmd_<id>`). Los campos van separados
+     * por un carácter que no se teclea (US, 0x1F): el texto del usuario puede llevar ";" o saltos de línea.
+     */
+    val commandExchanges: Flow<List<CommandExchange>> = context.assistantDataStore.data.map { prefs ->
+        prefs.asMap().mapNotNull { (key, value) ->
+            if (!key.name.startsWith(COMMAND_PREFIX)) return@mapNotNull null
+            runCatching {
+                val fields = (value as String).split(FIELD_SEPARATOR)
+                CommandExchange(
+                    id = key.name.removePrefix(COMMAND_PREFIX),
+                    at = LocalDateTime.parse(fields[0]),
+                    status = ExchangeStatus.valueOf(fields[1]),
+                    text = fields[2],
+                    reply = fields[3],
+                    result = fields.getOrNull(4)?.ifEmpty { null },
+                    undo = fields.getOrNull(5)?.ifEmpty { null }
+                )
+            }.getOrNull()
+        }.sortedBy { it.at }
+    }
+
+    /** Crea o cambia una (mismo id). Las de hace más de [COMMANDS_KEEP_DAYS] días se olvidan. */
+    suspend fun saveCommandExchange(exchange: CommandExchange) {
+        val value = listOf(
+            exchange.at.toString(), exchange.status.name, exchange.text, exchange.reply, exchange.result.orEmpty(), exchange.undo.orEmpty()
+        ).joinToString(FIELD_SEPARATOR) { it.replace(FIELD_SEPARATOR, " ") }
+        context.assistantDataStore.edit { prefs ->
+            val oldest = exchange.at.minusDays(COMMANDS_KEEP_DAYS)
+            prefs.asMap().forEach { (key, stored) ->
+                if (key.name.startsWith(COMMAND_PREFIX)) {
+                    val at = runCatching { LocalDateTime.parse((stored as String).substringBefore(FIELD_SEPARATOR)) }.getOrNull()
+                    if (at == null || at.isBefore(oldest)) prefs.remove(key)
+                }
+            }
+            prefs[stringPreferencesKey("$COMMAND_PREFIX${exchange.id}")] = value
+        }
+    }
+
+    /** Lo contestado sobre cada cargo fijo (clave `leak_<clave>`, valor `SI|NO;fecha;concepto`). */
+    val leakAnswers: Flow<List<LeakAnswer>> = context.assistantDataStore.data.map { prefs ->
+        prefs.asMap().mapNotNull { (key, value) ->
+            if (!key.name.startsWith(LEAK_PREFIX)) return@mapNotNull null
+            runCatching {
+                val (keep, date, label) = (value as String).split(";", limit = 3)
+                LeakAnswer(key.name.removePrefix(LEAK_PREFIX), label, keep == "SI", LocalDate.parse(date))
+            }.getOrNull()
+        }
+    }
+
+    suspend fun saveLeakAnswer(answer: LeakAnswer) {
+        val value = listOf(if (answer.keep) "SI" else "NO", answer.date, answer.label).joinToString(";")
+        context.assistantDataStore.edit { it[stringPreferencesKey("$LEAK_PREFIX${answer.key}")] = value }
+    }
+
+    /** Lo contestado a la replanificación de cada semana (clave `replan_<lunes>`, true = movidas). */
+    val replanAnswers: Flow<Map<LocalDate, Boolean>> = context.assistantDataStore.data.map { prefs ->
+        prefs.asMap().mapNotNull { (key, value) ->
+            if (!key.name.startsWith(REPLAN_PREFIX)) return@mapNotNull null
+            runCatching { LocalDate.parse(key.name.removePrefix(REPLAN_PREFIX)) to (value == "MOVE") }.getOrNull()
+        }.toMap()
+    }
+
+    suspend fun saveReplanAnswer(weekStart: LocalDate, moved: Boolean) {
+        context.assistantDataStore.edit { it[stringPreferencesKey("$REPLAN_PREFIX$weekStart")] = if (moved) "MOVE" else "KEEP" }
+    }
+
+    /** Lo contestado a cada seguimiento (clave `followup_<id del mensaje>`, valor `LATER|OK;fecha;título`). */
+    val followUpAnswers: Flow<List<FollowUpAnswer>> = context.assistantDataStore.data.map { prefs ->
+        prefs.asMap().mapNotNull { (key, value) ->
+            if (!key.name.startsWith(FOLLOW_UP_PREFIX)) return@mapNotNull null
+            runCatching {
+                val (choice, date, title) = (value as String).split(";", limit = 3)
+                FollowUpAnswer(key.name.removePrefix(FOLLOW_UP_PREFIX), title, choice == "LATER", LocalDate.parse(date))
+            }.getOrNull()
+        }
+    }
+
+    suspend fun saveFollowUpAnswer(answer: FollowUpAnswer) {
+        val value = listOf(if (answer.postponed) "LATER" else "OK", answer.date, answer.title).joinToString(";")
+        context.assistantDataStore.edit { it[stringPreferencesKey("$FOLLOW_UP_PREFIX${answer.id}")] = value }
     }
 
     /** Los días de repaso por los que pasó cada tarea sin hacerse (clave `postponed_<id>`). */
@@ -217,6 +304,12 @@ class AssistantPreferences @Inject constructor(
         const val HABIT_PREFIX = "habit_"
         const val POSTPONED_PREFIX = "postponed_"
         const val STUCK_PREFIX = "stuck_"
+        const val COMMAND_PREFIX = "cmd_"
+        const val LEAK_PREFIX = "leak_"
+        const val REPLAN_PREFIX = "replan_"
+        const val FOLLOW_UP_PREFIX = "followup_"
+        const val FIELD_SEPARATOR = "\u001F"
+        const val COMMANDS_KEEP_DAYS = 7L
         const val POSTPONED_KEEP_DAYS = 60L
         const val ARRIVALS_KEEP_DAYS = 60L
         val MESSAGE_ARRIVALS = stringSetPreferencesKey("assistant_message_arrivals")

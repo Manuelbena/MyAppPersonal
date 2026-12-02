@@ -24,6 +24,11 @@ import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.saveable.rememberSaveable
+import android.speech.RecognizerIntent
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.*
@@ -51,6 +56,7 @@ import com.syncro.domain.model.DigestAnswer
 import com.syncro.domain.model.MoveTarget
 import com.syncro.domain.model.TaskAction
 import com.syncro.presentation.components.LoadingContent
+import com.syncro.presentation.navigation.LocalFloatingNavSpace
 import com.syncro.presentation.components.MascotAvatar
 import com.syncro.presentation.components.SkeletonBlock
 import com.syncro.presentation.components.SkeletonCircle
@@ -81,10 +87,38 @@ fun TrackAssistantOnResume(viewModel: AssistantViewModel) {
 fun AssistantMainScreen(
     viewModel: AssistantViewModel,
     // "Apuntar nómina": abre Ahorros con el formulario de ingreso preparado
-    onRegisterSalary: () -> Unit = {}
+    onRegisterSalary: () -> Unit = {},
+    // Desde el widget o el aviso: abrir con la caja de escribir lista o dictando ya
+    inputMode: AssistantInputMode? = null,
+    onInputModeHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
+    var input by rememberSaveable { mutableStateOf("") }
+    // "Cambiar" en una propuesta: el texto vuelve a la caja para corregirlo
+    LaunchedEffect(viewModel) { viewModel.editRequests.collect { input = it } }
+
+    // Dictar: el reconocimiento de voz del móvil (sin red si tiene el idioma descargado). Lo dictado
+    // se envía tal cual: lo que proponga el asistente hay que confirmarlo igualmente
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { viewModel.send(it) }
+    }
+    val startVoice: () -> Unit = {
+        try {
+            voiceLauncher.launch(voiceInputIntent())
+        } catch (e: ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Este móvil no tiene dictado por voz", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    val focusInput = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(inputMode) {
+        when (inputMode) {
+            AssistantInputMode.VOICE -> startVoice()
+            AssistantInputMode.TYPE -> runCatching { focusInput.requestFocus() }
+            null -> return@LaunchedEffect
+        }
+        onInputModeHandled()
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         // Primero el permiso y luego la respuesta: así no asoma un instante el mensaje de "bloqueado"
@@ -125,11 +159,35 @@ fun AssistantMainScreen(
                 // Las opciones se quedan hasta que se actualice: si vuelve sin actualizar, puede tocar otra vez
                 ChatReply.UPDATE_NOW -> context.openInPlayStore()
                 ChatReply.UPDATE_LATER -> viewModel.dismissUpdate()
+                ChatReply.COMMAND_DO, ChatReply.COMMAND_EDIT, ChatReply.COMMAND_CANCEL, ChatReply.COMMAND_UNDO ->
+                    viewModel.answerCommand(reply, messageId)
+                ChatReply.LEAK_KEEP, ChatReply.LEAK_CANCEL -> viewModel.answerLeak(reply, messageId)
+                ChatReply.REPLAN_MOVE, ChatReply.REPLAN_KEEP -> viewModel.answerReplan(reply)
+                ChatReply.FOLLOWUP_OK, ChatReply.FOLLOWUP_POSTPONE -> viewModel.answerFollowUp(reply, messageId)
             }
         },
         onTaskAction = viewModel::resolveLeftover,
-        onClearChat = viewModel::clearChat
+        onClearChat = viewModel::clearChat,
+        input = input,
+        onInputChange = { input = it },
+        onSend = {
+            viewModel.send(input)
+            input = ""
+        },
+        onVoice = startVoice,
+        inputFocus = focusInput
     )
+}
+
+/** Cómo se abre el chat desde fuera (widget, aviso): escribiendo o dictando. */
+enum class AssistantInputMode { TYPE, VOICE }
+
+/** El dictado del sistema en español, preferiblemente sin red. */
+private fun voiceInputIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+    putExtra(RecognizerIntent.EXTRA_PROMPT, "Dime qué apunto o qué quieres saber")
 }
 
 /** Chat al estilo WhatsApp: el asistente a la izquierda, el usuario a la derecha y opciones para contestar. */
@@ -142,8 +200,16 @@ fun AssistantChatContent(
     /** La opción tocada, las tareas marcadas (si el mensaje lo permite) y el mensaje contestado. */
     onReply: (reply: ChatReply, selectedTaskIds: List<String>, messageId: String) -> Unit,
     onTaskAction: (taskId: String, action: TaskAction, otherDay: LocalDate?) -> Unit,
-    onClearChat: () -> Unit
+    onClearChat: () -> Unit,
+    // La caja para escribir o dictar; sin [onSend], el chat es solo de respuestas rápidas
+    input: String = "",
+    onInputChange: (String) -> Unit = {},
+    onSend: (() -> Unit)? = null,
+    onVoice: (() -> Unit)? = null,
+    inputFocus: androidx.compose.ui.focus.FocusRequester? = null
 ) {
+    // Con la caja de escribir, la lista deja sitio solo para ella (la caja ya va sobre la barra de abajo)
+    val listBottom = if (onSend != null) 16.dp else 140.dp
     val listState = rememberLazyListState()
     val messages = conversation?.messages.orEmpty()
     var confirmClear by remember { mutableStateOf(false) }
@@ -172,12 +238,12 @@ fun AssistantChatContent(
         )
 
         // Hasta que se arma la conversación, burbujas de esqueleto (así no aparece "No hay mensajes" un instante)
-        LoadingContent(isReady = conversation != null, skeleton = { ChatSkeleton() }) {
+        LoadingContent(isReady = conversation != null, skeleton = { ChatSkeleton() }, modifier = Modifier.weight(1f)) {
             if (messages.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(bottom = 140.dp),
+                        .padding(bottom = listBottom),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -195,7 +261,7 @@ fun AssistantChatContent(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     // Abajo deja sitio a la barra de navegación flotante
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 140.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = listBottom),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     itemsIndexed(messages, key = { _, message -> message.id }) { index, message ->
@@ -233,7 +299,9 @@ fun AssistantChatContent(
                                             else onTaskAction(taskId, action, null)
                                         }
                                     )
-                                    val options = if (message.id in answeredIds) emptyList() else message.options
+                                    // Por mensaje y opciones: tras "Hacerlo", el mismo mensaje trae "Deshacer" y esa sí se ve
+                                    val answerKey = message.id + message.options.joinToString { it.reply.name }
+                                    val options = if (answerKey in answeredIds) emptyList() else message.options
                                     if (options.isNotEmpty()) {
                                         ReplyOptions(
                                             options = options,
@@ -241,7 +309,7 @@ fun AssistantChatContent(
                                             isEnabled = { it != ChatReply.FOCUS_CONFIRM || selected.isNotEmpty() },
                                             onReply = { reply ->
                                                 // "Actualizar" solo abre la tienda: si vuelve sin actualizar, los botones siguen
-                                                if (reply != ChatReply.UPDATE_NOW) answeredIds = answeredIds + message.id
+                                                if (reply != ChatReply.UPDATE_NOW) answeredIds = answeredIds + answerKey
                                                 // En el orden de la lista, no en el que se tocaron
                                                 onReply(reply, message.tasks.map { it.id }.filter { it in selected }, message.id)
                                             }
@@ -253,6 +321,16 @@ fun AssistantChatContent(
                     }
                 }
             }
+        }
+
+        if (onSend != null) {
+            ChatInputBar(
+                text = input,
+                onTextChange = onInputChange,
+                onSend = onSend,
+                onVoice = onVoice,
+                focusRequester = inputFocus
+            )
         }
     }
 
@@ -685,3 +763,62 @@ private fun Context.openInPlayStore() {
 }
 
 private const val PLAY_STORE_PACKAGE = "com.android.vending"
+
+/**
+ * La caja de abajo, como en WhatsApp: escribir y enviar, o el micro para dictar. Con el teclado
+ * abierto sube con él; si no, queda encima de la barra de navegación flotante. Con la caja vacía
+ * se ve un ejemplo de lo que se puede decir.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatInputBar(
+    text: String,
+    onTextChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onVoice: (() -> Unit)?,
+    focusRequester: androidx.compose.ui.focus.FocusRequester?
+) {
+    val keyboardOpen = WindowInsets.isImeVisible
+    val example = remember { com.syncro.domain.model.COMMAND_EXAMPLES.random() }
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        modifier = Modifier
+            .fillMaxWidth()
+            // Con el teclado, la pantalla ya acaba encima de él (MainScaffold); sin él, la caja va sobre la barra flotante
+            .padding(bottom = if (keyboardOpen) 0.dp else LocalFloatingNavSpace.current)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            placeholder = { Text("Ej.: $example", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            shape = RoundedCornerShape(24.dp),
+            maxLines = 4,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Sentences,
+                imeAction = androidx.compose.ui.text.input.ImeAction.Send
+            ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+        )
+        Spacer(Modifier.width(8.dp))
+        val canSend = text.isNotBlank()
+        FilledIconButton(
+            onClick = { if (canSend) onSend() else onVoice?.invoke() },
+            enabled = canSend || onVoice != null,
+            modifier = Modifier.size(56.dp)
+        ) {
+            Icon(
+                if (canSend) Icons.AutoMirrored.Rounded.Send else Icons.Rounded.Mic,
+                contentDescription = if (canSend) "Enviar" else "Dictar"
+            )
+        }
+    }
+}
+

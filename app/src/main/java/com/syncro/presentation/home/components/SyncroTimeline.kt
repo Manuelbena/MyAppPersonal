@@ -3,6 +3,7 @@ package com.syncro.presentation.home.components
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -51,6 +52,14 @@ import java.time.LocalTime
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.syncro.presentation.components.SwipeAction
+import com.syncro.presentation.components.SwipeActions
+import com.syncro.presentation.home.minuteAtY
+import com.syncro.presentation.home.movedStart
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.IntOffset
@@ -74,7 +83,12 @@ fun EventCard(
     onToggleEvent: () -> Unit = {},
     onClick: () -> Unit = {},
     // Hora actual para el progreso del raíl; null = sin progreso (solo el trazo)
-    now: LocalDateTime? = null
+    now: LocalDateTime? = null,
+    // Atajos de deslizar y lo que se le aplica al arrastrarla: solo a la tarjeta, la hora y el raíl
+    // de la izquierda (la línea del tiempo) se quedan quietos
+    onSwipeRight: SwipeAction? = null,
+    onSwipeLeft: SwipeAction? = null,
+    cardModifier: Modifier = Modifier
 ) {
     var isSubtasksExpanded by remember { mutableStateOf(false) }
     // Verde si está completado, si no el color de la categoría (igual que en el detalle)
@@ -95,9 +109,9 @@ fun EventCard(
         )
         Spacer(Modifier.width(RAIL_GAP))
 
-        Surface(
+        val card: @Composable () -> Unit = { Surface(
             onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = cardModifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.surface,
             // Borde y degradado vertical del color del evento
@@ -191,7 +205,7 @@ fun EventCard(
                                         subtask = subtask,
                                         color = accent,
                                         onClick = { onSubtaskToggle(subtask.title) },
-                                        maxLines = 1,
+                                        maxLines = 2, // "Press banca · 4×6-8 · desc. 2-3 min" se lee entero
                                         fontSize = EVENT_DETAIL_SIZE,
                                         iconSize = 16.dp
                                     )
@@ -214,6 +228,11 @@ fun EventCard(
                     )
                 }
             }
+        } }
+        if (onSwipeRight != null || onSwipeLeft != null) {
+            SwipeActions(onSwipeRight = onSwipeRight, onSwipeLeft = onSwipeLeft) { card() }
+        } else {
+            card()
         }
     }
 }
@@ -590,10 +609,11 @@ private fun TimeLabel(text: String, bold: Boolean = false, small: Boolean = fals
 
 /**
  * Hueco libre entre dos eventos: una línea discreta en el raíl con cuánto tiempo queda libre y un
- * "+" para llenarlo (abre un evento nuevo en ese hueco).
+ * "+" para llenarlo (abre un evento nuevo en ese hueco). Con [onWorkout], además "🏋️ Entrenar":
+ * el evento sale ya con el entreno de siempre (a quien suele entrenar y si el hueco da para ello).
  */
 @Composable
-fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onAdd: () -> Unit) {
+fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onWorkout: (() -> Unit)? = null, onAdd: () -> Unit) {
     val background = MaterialTheme.colorScheme.background
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -624,6 +644,20 @@ fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onAdd: () -> Unit) {
             color = muted,
             modifier = Modifier.weight(1f)
         )
+        if (onWorkout != null) {
+            Text(
+                "🏋️ Entrenar",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = Emerald500,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Emerald500.copy(alpha = 0.12f))
+                    .clickable(role = Role.Button, onClick = onWorkout)
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
         Icon(
             Icons.Rounded.Add,
             contentDescription = null,
@@ -632,6 +666,9 @@ fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onAdd: () -> Unit) {
         )
     }
 }
+
+/** Un hueco desde el que se propone entrenar: lo justo para ir, entrenar y volver. */
+const val MIN_WORKOUT_GAP_MINUTES = 45L
 
 /**
  * Línea de la hora actual: la hora en una píldora sobre la columna de horas y, desde el raíl, una
@@ -729,12 +766,22 @@ fun DayTimeline(
     window: DayWindow,
     gaps: Map<Int, FreeGap>,
     onAddInGap: (FreeGap) -> Unit,
+    // "🏋️ Entrenar" en los huecos que dan para ello; null = no se propone
+    onWorkoutInGap: ((FreeGap) -> Unit)? = null,
     onSubtaskToggle: (SyncroItem.Event, String) -> Unit,
     onToggleEvent: (SyncroItem.Event) -> Unit,
     onEventClick: (SyncroItem.Event) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Mantener pulsado y arrastrar: el evento pasa a la hora de donde se suelta; null = no se puede
+    onMoveEvent: ((SyncroItem.Event, LocalTime) -> Unit)? = null,
+    // Deslizar a la derecha lo borra; null = sin ese atajo
+    onDeleteEvent: ((SyncroItem.Event) -> Unit)? = null
 ) {
     val density = LocalDensity.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // El evento que se está arrastrando y cuánto se ha movido en vertical
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragDy by remember { mutableFloatStateOf(0f) }
     val labelWidth = timeLabelWidth()
     val railColor = MaterialTheme.colorScheme.outlineVariant
     val passedColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
@@ -748,8 +795,8 @@ fun DayTimeline(
     val (startIndex, endIndex) = dayBoundaryIndices(events, day, window)
     val railInset = with(density) { (EVENT_ROW_PADDING + RAIL_END_INSET).toPx() }
 
-    // Anclas hora → altura en el orden en que se ven las filas
-    val anchors = buildList {
+    // Anclas hora → altura en el orden en que se ven las filas ([skip]: sin las del evento que se arrastra)
+    fun anchorsWithout(skip: String?) = buildList {
         fun center(key: String) = bounds[key]?.let { (top, height) -> top + height / 2 }
         fun boundaryAt(index: Int) {
             if (index == startIndex) center(KEY_DAY_START)?.let { add(TimeAnchor(window.start.toSecondOfDay() / 60, it)) }
@@ -763,7 +810,7 @@ fun DayTimeline(
                     add(TimeAnchor(gap.end.toSecondOfDay() / 60, top + height))
                 }
             }
-            if (!event.isAllDay) {
+            if (!event.isAllDay && event.id != skip) {
                 bounds["event${event.id}"]?.let { (top, height) ->
                     add(TimeAnchor(event.startMinuteOn(day), top + railInset))
                     add(TimeAnchor(event.endMinuteOn(day), maxOf(top + height - railInset, top + railInset)))
@@ -771,6 +818,16 @@ fun DayTimeline(
             }
         }
         boundaryAt(events.size)
+    }
+    val anchors = anchorsWithout(null)
+
+    /** A qué hora empezaría [event] si se soltara ahora: la altura de su raíl, leída con las demás anclas. */
+    fun dropStart(event: SyncroItem.Event): LocalTime {
+        val pxPerMinute = with(density) { DRAG_FALLBACK_DP_PER_MINUTE.dp.toPx() }
+        val top = bounds["event${event.id}"]?.first ?: 0f
+        val minute = minuteAtY(anchorsWithout(event.id), top + railInset + dragDy, pxPerMinute)
+            ?: (event.startTime.toSecondOfDay() / 60 + dragDy / pxPerMinute)
+        return movedStart(minute)
     }
     val nowMinute = now.toLocalTime().toSecondOfDay() / 60
     val nowY = if (isToday) nowLineY(anchors, nowMinute) else null
@@ -807,16 +864,95 @@ fun DayTimeline(
                     DayBoundaryRow(window.end, "Termina tu día", isStart = false, modifier = Modifier.measured(KEY_DAY_END))
                 }
                 gaps[index]?.let { gap ->
-                    FreeGapRow(gap, modifier = Modifier.measured("gap$index")) { onAddInGap(gap) }
+                    FreeGapRow(
+                        gap,
+                        modifier = Modifier.measured("gap$index"),
+                        onWorkout = onWorkoutInGap?.takeIf { gap.minutes >= MIN_WORKOUT_GAP_MINUTES }?.let { { it(gap) } }
+                    ) { onAddInGap(gap) }
                 }
-                Box(Modifier.measured("event${event.id}")) {
+                // Solo los que tienen hora y empiezan este día se pueden arrastrar a otra hora
+                val canMove = onMoveEvent != null && !event.isAllDay && event.date == day
+                val isDragging = draggingId == event.id
+                Box(
+                    Modifier
+                        .measured("event${event.id}")
+                        .zIndex(if (isDragging) 2f else 0f)
+                        .then(
+                            if (!canMove) Modifier
+                            else Modifier.pointerInput(event) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        dragDy = 0f
+                                        draggingId = event.id
+                                    },
+                                    onDrag = { change, amount ->
+                                        change.consume()
+                                        dragDy += amount.y
+                                    },
+                                    onDragEnd = {
+                                        val start = dropStart(event)
+                                        draggingId = null
+                                        dragDy = 0f
+                                        if (start != event.startTime) onMoveEvent?.invoke(event, start)
+                                    },
+                                    onDragCancel = {
+                                        draggingId = null
+                                        dragDy = 0f
+                                    }
+                                )
+                            }
+                        )
+                ) {
                     EventCard(
                         event = event,
                         onSubtaskToggle = { onSubtaskToggle(event, it) },
                         onToggleEvent = { onToggleEvent(event) },
                         onClick = { onEventClick(event) },
-                        now = now
+                        now = now,
+                        // Solo se mueve la tarjeta: la hora y la línea del tiempo de la izquierda se quedan quietas.
+                        // Mientras se arrastra no se desliza (el gesto es del arrastre)
+                        onSwipeRight = onDeleteEvent?.takeIf { !isDragging }?.let { delete ->
+                            SwipeAction(Icons.Rounded.Delete, "Eliminar", MaterialTheme.colorScheme.error, removesItem = true) { delete(event) }
+                        },
+                        onSwipeLeft = SwipeAction(
+                            if (event.isCompleted) Icons.Rounded.RestartAlt else Icons.Rounded.CheckCircle,
+                            if (event.isCompleted) "Pendiente" else "Hecho",
+                            Emerald500,
+                            removesItem = false
+                        ) { onToggleEvent(event) }.takeIf { !isDragging },
+                        cardModifier = Modifier.graphicsLayer {
+                            if (isDragging) {
+                                translationY = dragDy
+                                scaleX = 1.03f
+                                scaleY = 1.03f
+                                shadowElevation = 12.dp.toPx()
+                                shape = RoundedCornerShape(16.dp)
+                            }
+                        }
                     )
+                    if (isDragging) {
+                        // La hora a la que quedaría, encima de la tarjeta mientras se arrastra
+                        val start = dropStart(event)
+                        val minutes = java.time.Duration.between(event.date.atTime(event.startTime), event.endDate.atTime(event.endTime)).toMinutes()
+                        Surface(
+                            color = MaterialTheme.colorScheme.inverseSurface,
+                            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                            shape = RoundedCornerShape(50),
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 2.dp, end = 8.dp)
+                                // Va con la tarjeta, que es lo único que se mueve
+                                .graphicsLayer { translationY = dragDy }
+                        ) {
+                            Text(
+                                "🕒 ${start.toDisplayTime()} – ${start.plusMinutes(minutes).toDisplayTime()}",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
                 }
             }
             if (startIndex == events.size) {
@@ -841,5 +977,8 @@ fun DayTimeline(
 
 private const val KEY_DAY_START = "dayStart"
 private const val KEY_DAY_END = "dayEnd"
+
+/** Por encima del primer evento o por debajo del último, cuánto hay que arrastrar por minuto. */
+private const val DRAG_FALLBACK_DP_PER_MINUTE = 1f
 
 // endregion

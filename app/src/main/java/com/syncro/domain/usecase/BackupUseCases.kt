@@ -11,6 +11,7 @@ import com.syncro.domain.repository.MovementRepository
 import com.syncro.domain.repository.NoteRepository
 import com.syncro.domain.repository.SavingsAccountRepository
 import com.syncro.domain.repository.SavingsTargetRepository
+import com.syncro.domain.repository.WorkoutRepository
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 
@@ -25,13 +26,17 @@ class ExportMovementsCsvUseCase @Inject constructor(
     }
 }
 
-/** El texto de una copia con lo que solo existe en el móvil: notas, cuentas, movimientos, presupuestos y objetivos de ahorro. */
+/**
+ * El texto de una copia con lo que solo existe en el móvil: notas, cuentas, movimientos, presupuestos,
+ * objetivos de ahorro, rutinas y entrenos terminados (el que esté en curso no se copia).
+ */
 class CreateBackupUseCase @Inject constructor(
     private val notes: NoteRepository,
     private val movements: MovementRepository,
     private val budgets: BudgetRepository,
     private val accounts: SavingsAccountRepository,
     private val targets: SavingsTargetRepository,
+    private val workouts: WorkoutRepository,
     private val codec: BackupCodec
 ) {
     suspend operator fun invoke(): String = codec.encode(
@@ -40,7 +45,9 @@ class CreateBackupUseCase @Inject constructor(
             movements = movements.getAllMovements(),
             budgets = budgets.observeBudgets().first(),
             accounts = accounts.observeAccounts().first().all,
-            targets = targets.getAllTargets()
+            targets = targets.getAllTargets(),
+            routines = workouts.observeRoutines().first(),
+            workouts = workouts.observeHistory().first()
         )
     )
 }
@@ -51,6 +58,7 @@ class RestoreBackupUseCase @Inject constructor(
     private val budgets: BudgetRepository,
     private val accounts: SavingsAccountRepository,
     private val targets: SavingsTargetRepository,
+    private val workouts: WorkoutRepository,
     private val codec: BackupCodec
 ) {
     /**
@@ -80,6 +88,13 @@ class RestoreBackupUseCase @Inject constructor(
             )
         }
         content.budgets.forEach { budgets.saveBudget(it.copy(accountId = accountOf(it.accountId))) }
-        return Result.success(RestoreSummary(content.notes.size, content.movements.size, content.budgets.size))
+
+        content.routines.forEach { workouts.saveRoutine(it) }
+        // Un entreno en curso aquí con el mismo id no se pisa con el de la copia
+        val restoredWorkouts = content.workouts.filter { workout -> workouts.getSession(workout.id)?.isFinished != false }
+        restoredWorkouts.forEach { workouts.saveSession(it) }
+        return Result.success(
+            RestoreSummary(content.notes.size, content.movements.size, content.budgets.size, content.routines.size, restoredWorkouts.size)
+        )
     }
 }

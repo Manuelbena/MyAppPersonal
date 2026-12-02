@@ -28,7 +28,8 @@ class LegalHtmlTest {
                 file.writeText(expected)
             }
             assertTrue("Falta docs/legal/${id.fileName}: regenera con UPDATE_LEGAL_HTML=true", file.exists())
-            assertEquals("docs/legal/${id.fileName} no está al día: regenera con UPDATE_LEGAL_HTML=true", expected, file.readText())
+            // Sin mirar los finales de línea: en Windows git los pasa a CRLF al hacer checkout (core.autocrlf)
+            assertEquals("docs/legal/${id.fileName} no está al día: regenera con UPDATE_LEGAL_HTML=true", expected, file.readText().replace("\r\n", "\n"))
         }
     }
 

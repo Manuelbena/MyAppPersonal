@@ -20,6 +20,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.platform.LocalDensity
+
+/**
+ * Lo que tapa la barra de navegación flotante desde abajo (con la barra del sistema y su margen),
+ * medido de verdad: lo que deba quedar justo encima (la caja de escribir del chat) lo usa en vez de
+ * suponer una altura, que cambia con la botonera del sistema y el tamaño de letra.
+ */
+val LocalFloatingNavSpace = compositionLocalOf { 120.dp }
 
 @Composable
 fun FloatingBottomNav(
@@ -28,7 +40,9 @@ fun FloatingBottomNav(
     onItemClick: (AppScreen) -> Unit,
     modifier: Modifier = Modifier,
     /** Número sin leer por ruta (p. ej. mensajes del asistente); 0 o ausente no muestra nada. */
-    badges: Map<String, Int> = emptyMap()
+    badges: Map<String, Int> = emptyMap(),
+    /** Cuánto ocupa la barra desde el borde de abajo de la pantalla hasta su parte de arriba (ver [LocalFloatingNavSpace]). */
+    onOccupiedHeight: (Dp) -> Unit = {}
 ) {
     // Se adapta al ancho de la pantalla: en móviles pequeños (≤ 360 dp) los márgenes y las píldoras
     // encogen y cada pestaña se reparte el mismo ancho, así ninguna se queda fuera
@@ -36,6 +50,7 @@ fun FloatingBottomNav(
         val compact = maxWidth < COMPACT_WIDTH
         val verticalMargin = if (compact) 24.dp else 40.dp
         val systemBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val density = LocalDensity.current
         Surface(
             modifier = Modifier
                 .padding(
@@ -44,6 +59,10 @@ fun FloatingBottomNav(
                     top = verticalMargin,
                     bottom = bottomBarMargin(verticalMargin, systemBar)
                 )
+                .onGloballyPositioned { coordinates ->
+                    val fromBottom = coordinates.findRootCoordinates().size.height - coordinates.positionInRoot().y
+                    onOccupiedHeight(with(density) { fromBottom.toDp() })
+                }
                 .fillMaxWidth(),
             shape = RoundedCornerShape(30.dp),
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),

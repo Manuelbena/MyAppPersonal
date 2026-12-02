@@ -3,6 +3,8 @@ package com.syncro.domain.model
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import com.syncro.testutil.aTask
 import org.junit.Test
 
 class CategoryDefaultsTest {
@@ -26,5 +28,16 @@ class CategoryDefaultsTest {
     fun `cada categoria sugiere sus subtareas tipicas`() {
         assertTrue("Llevar la tarjeta sanitaria" in suggestedSubtasksFor("Salud"))
         assertTrue(suggestedSubtasksFor("Otro").isEmpty())
+    }
+
+    @Test
+    fun `los habitos de cuidado se reconocen por el titulo`() {
+        assertTrue(aTask(title = "Beber 2 L de agua").isSelfCare)
+        assertTrue(aTask(title = "Estirar 10 min").isSelfCare)
+        assertTrue(aTask(title = "Tomar la creatina").isSelfCare)
+        assertTrue(aTask(title = "Dormir antes de las 00:00").isSelfCare)
+        assertFalse(aTask(title = "Llamar al banco").isSelfCare)
+        // Palabras enteras: "aguacate" no es "agua"
+        assertFalse(aTask(title = "Comprar aguacates").isSelfCare)
     }
 }
