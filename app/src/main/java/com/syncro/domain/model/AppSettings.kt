@@ -77,8 +77,37 @@ data class AppSettings(
     val digest: DigestSettings = DigestSettings(),
     val assistant: AssistantSettings = AssistantSettings(),
     val home: HomeSettings = HomeSettings(),
+    val modules: AppModules = AppModules(),
     /** Si ya pasó (o se saltó) la guía de inicio; se puede repetir desde Ajustes. */
     val onboardingCompleted: Boolean = false
+) {
+    /**
+     * Los ajustes tal y como se aplican: un módulo apagado apaga todo lo suyo (avisos del
+     * asistente, filas de Inicio) sin tocar lo guardado, así que al volver a encenderlo todo
+     * queda como estaba. Úsalo para *decidir qué se ve*; para editar ajustes, los de verdad.
+     */
+    fun applyModules(): AppSettings = copy(
+        assistant = assistant.copy(
+            budgetAlertsEnabled = assistant.budgetAlertsEnabled && modules.savings,
+            leaksEnabled = assistant.leaksEnabled && modules.savings,
+            homeSavingsEnabled = assistant.homeSavingsEnabled && modules.savings,
+            workoutsEnabled = assistant.workoutsEnabled && modules.workouts
+        ),
+        home = home.copy(showWorkouts = home.showWorkouts && modules.workouts)
+    )
+}
+
+/**
+ * Partes de la app que se pueden apagar enteras (la guía de inicio pregunta "¿Qué quieres usar?").
+ * Tareas, calendario, notas y asistente son el núcleo y no se apagan. Apagar un módulo nunca borra
+ * sus datos: solo desaparece de la vista (pestaña, filas de Inicio, "+", mensajes del asistente).
+ * El resumen del correo no está aquí: tiene su propio interruptor y su aviso de privacidad.
+ */
+data class AppModules(
+    /** Ahorros: pestaña, movimientos, presupuestos, nómina y todo lo que el asistente dice de dinero. */
+    val savings: Boolean = true,
+    /** Entrenos: rutinas, "Empezar entreno", la fila de Inicio y los ánimos del asistente. */
+    val workouts: Boolean = true
 )
 
 class InvalidPaydayException :

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.syncro.data.preferences.ThemeMode
 import com.syncro.data.preferences.ThemePreferences
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AppSettings
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.DigestSettings
@@ -61,6 +62,8 @@ class OnboardingViewModel @Inject constructor(
     fun updateDigest(change: (DigestSettings) -> DigestSettings) = update { it.copy(digest = change(it.digest)) }
 
     fun updateAssistant(change: (AssistantSettings) -> AssistantSettings) = update { it.copy(assistant = change(it.assistant)) }
+
+    fun updateModules(change: (AppModules) -> AppModules) = update { it.copy(modules = change(it.modules)) }
 
     fun setTheme(mode: ThemeMode) {
         viewModelScope.launch { themePreferences.saveThemeMode(mode) }

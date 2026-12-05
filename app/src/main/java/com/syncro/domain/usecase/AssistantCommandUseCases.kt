@@ -13,12 +13,14 @@ import com.syncro.domain.model.notesAnswer
 import com.syncro.domain.model.notUnderstoodText
 import com.syncro.domain.model.nothingToMove
 import com.syncro.domain.model.proposalText
+import com.syncro.domain.model.savingsOffText
 import com.syncro.domain.model.titleMatches
 import com.syncro.domain.model.whenAnswer
 import com.syncro.domain.repository.CommandInterpreter
 import com.syncro.domain.repository.MovementRepository
 import com.syncro.domain.repository.NoteRepository
 import com.syncro.domain.repository.SavingsAccountRepository
+import com.syncro.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.LocalDate
@@ -70,10 +72,15 @@ class ReplyToCommandUseCase @Inject constructor(
     private val findMoveTargets: FindMoveTargetsUseCase,
     private val answerQuestion: AnswerQuestionUseCase,
     private val resolveAccount: ResolveMovementAccountUseCase,
+    private val settings: SettingsRepository,
     private val clock: Clock
 ) {
     suspend operator fun invoke(command: AssistantCommand): CommandReply {
         val today = LocalDate.now(clock)
+        // Con Ahorros apagado no se apuntan gastos ni se habla de dinero: se dice dónde encenderlo
+        if (command.isAboutMoney() && !settings.settings.first().modules.savings) {
+            return CommandReply(savingsOffText(), needsConfirmation = false)
+        }
         return when (command) {
             is AssistantCommand.Action -> {
                 val targets = (command as? AssistantCommand.Move)?.let { findMoveTargets(it.query, today) } ?: MoveTargets(emptyList(), emptyList())
@@ -252,3 +259,6 @@ class ResolveMovementAccountUseCase @Inject constructor(private val accounts: Sa
         return ResolvedMovement(command.copy(note = note, category = category), account, account.name)
     }
 }
+
+private fun AssistantCommand.isAboutMoney(): Boolean =
+    this is AssistantCommand.AddMovement || this is AssistantCommand.AskMoney

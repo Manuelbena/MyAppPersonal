@@ -74,8 +74,8 @@ fun HomeScreen(
     onNavigateToSavings: () -> Unit = {},
     // La tarjeta del correo sin acceso a notificaciones lleva a la pantalla del resumen del correo
     onOpenMailDigest: () -> Unit = {},
-    // Entrenos (con el evento de Deporte desde el que se empieza, si hay)
-    onOpenWorkouts: (eventId: String?) -> Unit = {},
+    // Entrenos (con el evento de Deporte desde el que se empieza, si hay); null = módulo apagado
+    onOpenWorkouts: ((eventId: String?) -> Unit)? = {},
     viewModel: HomeViewModel = hiltViewModel(),
     // El resumen del correo tiene su propio ViewModel (otro módulo, otra fuente de datos)
     mailViewModel: MailDigestViewModel = hiltViewModel()
@@ -168,7 +168,7 @@ fun HomeScreenContent(
     // Tareas atrasadas → hoy, y la tarea rápida desde la última fila de la lista
     onMoveOverdueToToday: () -> Unit = {},
     onAddTaskInline: (String) -> Unit = {},
-    onOpenWorkouts: (eventId: String?) -> Unit = {},
+    onOpenWorkouts: ((eventId: String?) -> Unit)? = {},
     onMoveEvent: (eventId: String, newStart: LocalTime) -> Unit = { _, _ -> },
     onAddByVoice: (String) -> Unit = {}
 ) {
@@ -362,7 +362,7 @@ fun HomeScreenContent(
                     }
                 }
                 // Entrenos de la semana y la racha (son de esta semana: solo mirando hoy)
-                if (isToday && uiState.home.showWorkouts) uiState.workouts?.let { workouts ->
+                if (isToday && uiState.home.showWorkouts && onOpenWorkouts != null) uiState.workouts?.let { workouts ->
                     add { WorkoutGlance(workouts, today = today, onOpen = { onOpenWorkouts(null) }) }
                 }
                 // Ahorros del mes, si se activó en Ajustes > Asistente (es del mes: solo mirando hoy)
@@ -599,9 +599,11 @@ fun HomeScreenContent(
                 showAddItemSheet = false
                 showAddNoteSheet = true
             },
-            onWorkoutClick = {
-                showAddItemSheet = false
-                onOpenWorkouts(null)
+            onWorkoutClick = onOpenWorkouts?.let { open ->
+                {
+                    showAddItemSheet = false
+                    open(null)
+                }
             }
         )
     }
@@ -699,9 +701,11 @@ fun HomeScreenContent(
                     selectedEventIdForDetail = null
                     onDeleteEventAndFollowing(event.id)
                 },
-                onStartWorkout = {
-                    selectedEventIdForDetail = null
-                    onOpenWorkouts(event.id)
+                onStartWorkout = onOpenWorkouts?.let { open ->
+                    {
+                        selectedEventIdForDetail = null
+                        open(event.id)
+                    }
                 }
             )
         }

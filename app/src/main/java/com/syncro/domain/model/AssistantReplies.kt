@@ -86,6 +86,11 @@ fun doneText(command: AssistantCommand.Action, today: LocalDate, moved: Int = 0,
     is AssistantCommand.Move -> "✅ " + (if (moved == 1) "Pasado" else "Pasadas $moved cosas") + " a ${spokenDay(command.date, today)}."
 }
 
+/** Un gasto o una pregunta de dinero con el módulo de Ahorros apagado. */
+fun savingsOffText(): String =
+    "Tienes Ahorros apagado, así que no apunto gastos ni miro el dinero 🙂. " +
+        "Si quieres usarlo, enciéndelo en Ajustes > Qué usas."
+
 /** Si no se entiende: qué se puede decir. */
 fun notUnderstoodText(): String =
     "No lo he entendido 🤔. Puedo apuntar tareas, eventos y gastos, mover cosas de día y contestarte. Prueba con:\n" +

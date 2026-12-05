@@ -157,11 +157,14 @@ class AssistantViewModel @Inject constructor(
     private val historySince get() = LocalDate.now(clock).minusDays(HISTORY_DAYS)
     private val focusHistory = refreshTick.flatMapLatest { getFocusHistory(historySince) }
 
+    // Los ajustes con los módulos aplicados: con Ahorros o Entrenos apagados no se habla de ellos
+    private val effectiveSettings = getSettings().map { it.applyModules() }
+
     // Día de nómina: el último, si fue esta semana, con la nómina apuntada ese mes y lo contestado.
     // Envuelto como Focus: null (sin nómina) es válido y distinto de "aún no se sabe"
     private data class PaydayState(val payday: Payday?)
-    private val payday: StateFlow<PaydayState?> = combine(refreshTick, getSettings(), preferences.paydayAnswers) { _, settings, answers ->
-        settings.assistant.paydayDay to answers
+    private val payday: StateFlow<PaydayState?> = combine(refreshTick, effectiveSettings, preferences.paydayAnswers) { _, settings, answers ->
+        settings.assistant.paydayDay?.takeIf { settings.modules.savings } to answers
     }.flatMapLatest { (day, answers) ->
         val date = day?.let { lastPayday(it, LocalDate.now(clock)) }
         if (date == null || date.isBefore(historySince)) {
@@ -174,7 +177,7 @@ class AssistantViewModel @Inject constructor(
 
     // Avisos de presupuesto de esta semana: el mes actual y, a principios de mes, también el anterior
     // De todas las cuentas de ahorro: cada presupuesto con los gastos de su cuenta
-    private val budgetAlerts = combine(refreshTick, getSettings(), getBudgets(), observeAccounts()) { _, settings, budgets, accounts ->
+    private val budgetAlerts = combine(refreshTick, effectiveSettings, getBudgets(), observeAccounts()) { _, settings, budgets, accounts ->
         budgets.takeIf { settings.assistant.budgetAlertsEnabled }.orEmpty() to accounts
     }.flatMapLatest { (budgets, accounts) ->
         if (budgets.isEmpty()) return@flatMapLatest flowOf(emptyList())
@@ -193,7 +196,7 @@ class AssistantViewModel @Inject constructor(
     // Las horas por categoría de la semana pasada (de lunes a domingo); se cuentan el lunes. Con los
     // entrenos activados en Ajustes, también cuántas veces se entrenó y si se llevan días sin hacerlo
     private data class Week(val balance: WeeklyBalance?, val workoutNudge: WorkoutNudge?)
-    private val weekly = combine(refreshTick, getSettings().map { it.assistant.workoutsEnabled }.distinctUntilChanged()) { _, enabled ->
+    private val weekly = combine(refreshTick, effectiveSettings.map { it.assistant.workoutsEnabled }.distinctUntilChanged()) { _, enabled ->
         enabled
     }.flatMapLatest { workoutsEnabled ->
         val today = LocalDate.now(clock)
@@ -216,7 +219,7 @@ class AssistantViewModel @Inject constructor(
     }
 
     // Solapes y días a tope: el de hoy y, desde la hora de la noche, el de mañana (aún se puede mover algo)
-    private val dayLoads = combine(refreshTick, getSettings().map { it.assistant.dayLoadEnabled to it.digest.eveningTime }.distinctUntilChanged()) { _, settings ->
+    private val dayLoads = combine(refreshTick, effectiveSettings.map { it.assistant.dayLoadEnabled to it.digest.eveningTime }.distinctUntilChanged()) { _, settings ->
         settings
     }.flatMapLatest { (enabled, evening) ->
         if (!enabled) return@flatMapLatest flowOf(emptyList())
@@ -285,7 +288,7 @@ class AssistantViewModel @Inject constructor(
 
     private data class Tasks(val leftovers: LeftoverTasks, val focus: Focus, val focusHistory: List<DailyFocus>, val money: Money)
     private val tasks = combine(
-        leftovers.filterNotNull(), focus.filterNotNull(), focusHistory, getSettings(), money
+        leftovers.filterNotNull(), focus.filterNotNull(), focusHistory, effectiveSettings, money
     ) { leftovers, focus, history, settings, money ->
         // Con una pregunta apagada en Ajustes no se hace; lo ya contestado sigue en el historial
         Tasks(
@@ -302,7 +305,7 @@ class AssistantViewModel @Inject constructor(
     // Cargos fijos: se pregunta por uno cada vez, y no más de uno al día
     private data class Leaks(val question: RecurringCharge?, val answers: List<LeakAnswer>)
     private val leaks = combine(
-        refreshTick, getSettings().map { it.assistant.leaksEnabled }.distinctUntilChanged(), observeRecurringCharges(), preferences.leakAnswers
+        refreshTick, effectiveSettings.map { it.assistant.leaksEnabled }.distinctUntilChanged(), observeRecurringCharges(), preferences.leakAnswers
     ) { _, enabled, charges, answers ->
         val today = LocalDate.now(clock)
         val answered = answers.map { it.key }.toSet()
@@ -314,7 +317,7 @@ class AssistantViewModel @Inject constructor(
 
     // Los lunes: pasar las tareas de los días a tope a los más tranquilos
     private data class Replan(val proposal: WeekReplan?, val answers: Map<LocalDate, Boolean>)
-    private val replan = combine(refreshTick, getSettings().map { it.assistant.replanEnabled }.distinctUntilChanged(), ::Pair)
+    private val replan = combine(refreshTick, effectiveSettings.map { it.assistant.replanEnabled }.distinctUntilChanged(), ::Pair)
         .flatMapLatest { (_, enabled) ->
             val today = LocalDate.now(clock)
             val answers = preferences.replanAnswers.map { all -> all.filterKeys { !it.isBefore(historySince) } }
@@ -326,7 +329,7 @@ class AssistantViewModel @Inject constructor(
 
     // Algo grande que se acerca (un evento con varias subtareas): "¿Cómo vas?"
     private data class FollowUps(val question: FollowUp?, val answers: List<FollowUpAnswer>)
-    private val followUps = combine(refreshTick, getSettings().map { it.assistant.followUpsEnabled }.distinctUntilChanged(), ::Pair)
+    private val followUps = combine(refreshTick, effectiveSettings.map { it.assistant.followUpsEnabled }.distinctUntilChanged(), ::Pair)
         .flatMapLatest { (_, enabled) ->
             val today = LocalDate.now(clock)
             combine(getEventsInRange(today, today.plusDays(FOLLOW_UP_DAYS_AHEAD)), preferences.followUpAnswers) { events, answers ->

@@ -13,7 +13,7 @@ import javax.inject.Inject
 
 /**
  * El resumen de Ahorros de Inicio ([ObserveSavingsSummaryUseCase]): null si está apagado en
- * Ajustes (lo de fábrica).
+ * Ajustes (lo de fábrica) o si el módulo de Ahorros está apagado.
  */
 class ObserveHomeSavingsUseCase @Inject constructor(
     private val settings: SettingsRepository,
@@ -22,7 +22,7 @@ class ObserveHomeSavingsUseCase @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     operator fun invoke(today: LocalDate): Flow<HomeSavings?> =
         settings.settings
-            .map { it.assistant.homeSavingsEnabled }
+            .map { it.applyModules().assistant.homeSavingsEnabled }
             .distinctUntilChanged()
             .flatMapLatest { enabled -> if (enabled) observeSavingsSummary(today) else flowOf(null) }
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.syncro.data.preferences.ThemeMode
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.DigestSettings
 import com.syncro.presentation.components.MascotVideo
@@ -63,18 +64,24 @@ import com.syncro.presentation.theme.*
 /** Los pasos, con su emoji grande, los que flotan alrededor y su color. */
 enum class OnboardingStep(val emoji: String, val floating: List<String>, val accent: Color) {
     WELCOME("👋", listOf("📅", "💶", "✨"), Cyan400),
+    /** "¿Qué quieres usar?": lo que se apaga aquí no sale en el resto de la guía ni de la app. */
+    MODULES("🧩", listOf("💶", "🏋️", "📅"), Sky500),
     NOTIFICATIONS("🔔", listOf("☀️", "🌙", "⏰"), Amber500),
     MONEY("💶", listOf("🐷", "📈", "🎯"), Emerald500),
     ASSISTANT("🤖", listOf("⭐", "💬", "🧹"), Violet500),
     LOOK("🎨", listOf("☀️", "🌙", "✨"), Indigo500),
     DONE("🎉", listOf("🎊", "🥳", "✨"), Pink500);
 
-    val previous: OnboardingStep? get() = entries.getOrNull(ordinal - 1)
-    val next: OnboardingStep? get() = entries.getOrNull(ordinal + 1)
+    /** Si el paso sale con estos módulos: el del dinero, solo con Ahorros. */
+    fun isShown(modules: AppModules): Boolean = this != MONEY || modules.savings
+
+    fun previous(modules: AppModules): OnboardingStep? = entries.take(ordinal).lastOrNull { it.isShown(modules) }
+    fun next(modules: AppModules): OnboardingStep? = entries.drop(ordinal + 1).firstOrNull { it.isShown(modules) }
 }
 
 /** Los pasos que configuran algo (sin la bienvenida ni el final): los de la barra de progreso. */
-private val CONFIG_STEPS = OnboardingStep.entries.filter { it != OnboardingStep.WELCOME && it != OnboardingStep.DONE }
+private fun configSteps(modules: AppModules) =
+    OnboardingStep.entries.filter { it != OnboardingStep.WELCOME && it != OnboardingStep.DONE && it.isShown(modules) }
 
 @Composable
 fun OnboardingScreen(
@@ -111,6 +118,7 @@ fun OnboardingScreen(
         },
         onDigestChange = viewModel::updateDigest,
         onAssistantChange = viewModel::updateAssistant,
+        onModulesChange = viewModel::updateModules,
         onThemeChange = viewModel::setTheme,
         onFinish = {
             viewModel.finish()
@@ -131,14 +139,16 @@ fun OnboardingContent(
     onEnableNotifications: () -> Unit,
     onDigestChange: ((DigestSettings) -> DigestSettings) -> Unit,
     onAssistantChange: ((AssistantSettings) -> AssistantSettings) -> Unit,
+    onModulesChange: ((AppModules) -> AppModules) -> Unit = {},
     onThemeChange: (ThemeMode) -> Unit,
     onFinish: () -> Unit,
     showMascot: Boolean = true,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() }
 ) {
     var step by rememberSaveable { mutableStateOf(OnboardingStep.WELCOME) }
+    val modules = state.settings.modules
     // El atrás del sistema vuelve al paso anterior; en la bienvenida, sale como siempre
-    BackHandler(enabled = step.previous != null && step != OnboardingStep.DONE) { step.previous?.let { step = it } }
+    BackHandler(enabled = step.previous(modules) != null && step != OnboardingStep.DONE) { step.previous(modules)?.let { step = it } }
 
     val accent by animateColorAsState(step.accent, tween(600), label = "onboardingAccent")
 
@@ -155,8 +165,9 @@ fun OnboardingContent(
             Column(modifier = Modifier.fillMaxSize()) {
                 OnboardingTopBar(
                     step = step,
+                    modules = modules,
                     accent = accent,
-                    onBack = { step.previous?.let { step = it } },
+                    onBack = { step.previous(modules)?.let { step = it } },
                     onSkip = onFinish
                 )
 
@@ -187,6 +198,7 @@ fun OnboardingContent(
                             onEnableNotifications = onEnableNotifications,
                             onDigestChange = onDigestChange,
                             onAssistantChange = onAssistantChange,
+                            onModulesChange = onModulesChange,
                             onThemeChange = onThemeChange
                         )
                         Spacer(Modifier.height(24.dp))
@@ -201,7 +213,7 @@ fun OnboardingContent(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Button(
-                        onClick = { step.next?.let { step = it } ?: onFinish() },
+                        onClick = { step.next(modules)?.let { step = it } ?: onFinish() },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 56.dp),
@@ -235,7 +247,8 @@ fun OnboardingContent(
 
 /** Atrás, la barra de pasos ("Paso 2 de 4") y "Saltar". En la bienvenida y el final no hay barra. */
 @Composable
-private fun OnboardingTopBar(step: OnboardingStep, accent: Color, onBack: () -> Unit, onSkip: () -> Unit) {
+private fun OnboardingTopBar(step: OnboardingStep, modules: AppModules, accent: Color, onBack: () -> Unit, onSkip: () -> Unit) {
+    val steps = configSteps(modules)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -250,16 +263,16 @@ private fun OnboardingTopBar(step: OnboardingStep, accent: Color, onBack: () -> 
                 }
             }
         }
-        val position = CONFIG_STEPS.indexOf(step)
+        val position = steps.indexOf(step)
         Row(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 8.dp)
-                .semantics { if (position >= 0) contentDescription = "Paso ${position + 1} de ${CONFIG_STEPS.size}" },
+                .semantics { if (position >= 0) contentDescription = "Paso ${position + 1} de ${steps.size}" },
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (position >= 0) {
-                CONFIG_STEPS.forEachIndexed { index, _ ->
+                steps.forEachIndexed { index, _ ->
                     val done = index <= position
                     Box(
                         modifier = Modifier
@@ -350,13 +363,15 @@ private fun StepBody(
     onEnableNotifications: () -> Unit,
     onDigestChange: ((DigestSettings) -> DigestSettings) -> Unit,
     onAssistantChange: ((AssistantSettings) -> AssistantSettings) -> Unit,
+    onModulesChange: ((AppModules) -> AppModules) -> Unit = {},
     onThemeChange: (ThemeMode) -> Unit
 ) {
     when (step) {
         OnboardingStep.WELCOME -> WelcomeStep(state.firstName)
+        OnboardingStep.MODULES -> ModulesStep(state.settings.modules, onModulesChange)
         OnboardingStep.NOTIFICATIONS -> NotificationsStep(state.settings.digest, notificationsAllowed, onEnableNotifications, onDigestChange)
         OnboardingStep.MONEY -> MoneyStep(state.settings.assistant, onAssistantChange)
-        OnboardingStep.ASSISTANT -> AssistantStep(state.settings.assistant, onAssistantChange)
+        OnboardingStep.ASSISTANT -> AssistantStep(state.settings.assistant, state.settings.modules, onAssistantChange)
         OnboardingStep.LOOK -> LookStep(state.themeMode, onThemeChange)
         OnboardingStep.DONE -> DoneStep(state, notificationsAllowed)
     }

@@ -104,7 +104,9 @@ fun MainScaffold(
     // Uno solo para el chat y el número de la barra, así nunca se desincronizan
     assistantViewModel: AssistantViewModel = hiltViewModel(),
     // Decide si se abre la guía de inicio y la comparte con su pantalla
-    onboardingViewModel: OnboardingViewModel = hiltViewModel()
+    onboardingViewModel: OnboardingViewModel = hiltViewModel(),
+    // Qué módulos se usan (Ajustes > Qué usas): pestaña de Ahorros y accesos a Entrenos
+    modulesViewModel: ModulesViewModel = hiltViewModel()
 ) {
     val themeMode by themeViewModel.themeMode.collectAsState()
     val isDarkTheme = when (themeMode) {
@@ -114,6 +116,8 @@ fun MainScaffold(
     }
     val session by authViewModel.session.collectAsState()
     val needsOnboarding by onboardingViewModel.needsOnboarding.collectAsState()
+    val modules by modulesViewModel.modules.collectAsState()
+    val navItems = bottomNavItemsFor(modules)
     TrackAssistantOnResume(assistantViewModel)
     val assistantUnread = assistantViewModel.uiState.collectAsState().value?.unreadCount ?: 0
     val navController = rememberNavController()
@@ -137,7 +141,7 @@ fun MainScaffold(
     var floatingNavSpace by remember { mutableStateOf(120.dp) }
     // Ingreso o gasto pedido desde el widget de Ahorros: Ahorros abre ese formulario
     var openMovementForm by remember { mutableStateOf<MovementType?>(null) }
-    if (bottomNavItems.any { it.route == currentRoute }) lastBottomRoute = currentRoute
+    if (navItems.any { it.route == currentRoute }) lastBottomRoute = currentRoute
 
     SyncroTheme(darkTheme = isDarkTheme) {
         ProvideWidthClass {
@@ -167,6 +171,8 @@ fun MainScaffold(
                         restoreState = true
                     }
                 }
+                // Entrenos, desde Inicio y Calendario; sin el módulo se les pasa null y no lo ofrecen
+                val openWorkouts: (String?) -> Unit = { eventId -> navController.navigate(workoutsRoute(eventId)) }
                 // Tras montar el NavHost (los efectos van después de la composición); sin sesión no hay chat
                 // Al cerrar sesión (desde Ajustes) se vuelve al login y no se puede volver atrás
                 LaunchedEffect(session) {
@@ -187,8 +193,11 @@ fun MainScaffold(
                 LaunchedEffect(openSavings, addMovement, session) {
                     if ((openSavings || addMovement != null) && session is SessionState.LoggedIn) {
                         navController.currentBackStackEntryFlow.first()
-                        addMovement?.let { openMovementForm = it }
-                        navigateToTab(AppScreen.Savings)
+                        // Con Ahorros apagado el widget no abre nada (sus datos siguen ahí si se vuelve a encender)
+                        if (modules.savings) {
+                            addMovement?.let { openMovementForm = it }
+                            navigateToTab(AppScreen.Savings)
+                        }
                         onSavingsOpened()
                     }
                 }
@@ -212,7 +221,7 @@ fun MainScaffold(
                             // En tablet no se estira de lado a lado: queda centrada con el ancho de un móvil
                             Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 FloatingBottomNav(
-                                    items = bottomNavItems,
+                                    items = navItems,
                                     currentRoute = lastBottomRoute,
                                     badges = mapOf(AppScreen.Assistant.route to assistantUnread),
                                     onItemClick = navigateToTab,
@@ -236,8 +245,8 @@ fun MainScaffold(
                             val initialRoute = initialState.destination.route
                             val targetRoute = targetState.destination.route
 
-                            val initialIndex = bottomNavItems.indexOfFirst { it.route == initialRoute }
-                            val targetIndex = bottomNavItems.indexOfFirst { it.route == targetRoute }
+                            val initialIndex = navItems.indexOfFirst { it.route == initialRoute }
+                            val targetIndex = navItems.indexOfFirst { it.route == targetRoute }
 
                             if (initialRoute in PAGE_ROUTES) {
                                 // Volviendo de la libreta: Inicio regresa desde la izquierda
@@ -263,8 +272,8 @@ fun MainScaffold(
                             val initialRoute = initialState.destination.route
                             val targetRoute = targetState.destination.route
                             
-                            val initialIndex = bottomNavItems.indexOfFirst { it.route == initialRoute }
-                            val targetIndex = bottomNavItems.indexOfFirst { it.route == targetRoute }
+                            val initialIndex = navItems.indexOfFirst { it.route == initialRoute }
+                            val targetIndex = navItems.indexOfFirst { it.route == targetRoute }
 
                             if (targetRoute in PAGE_ROUTES) {
                                 // Abriendo la libreta: Inicio se aparta un poco hacia la izquierda
@@ -324,7 +333,7 @@ fun MainScaffold(
                              onNavigateToNotes = { navController.navigate(AppScreen.NotesList.route) },
                              onNavigateToSavings = { navigateToTab(AppScreen.Savings) },
                              onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) },
-                             onOpenWorkouts = { eventId -> navController.navigate(workoutsRoute(eventId)) }
+                             onOpenWorkouts = openWorkouts.takeIf { modules.workouts }
                          )
                     }
                     // Entrenos: una página encima de Inicio o del Calendario (con el evento de Deporte, si viene de uno)
@@ -393,7 +402,7 @@ fun MainScaffold(
                         }
                     }
                     composable(AppScreen.Calendar.route) {
-                         CalendarScreen(onOpenWorkouts = { eventId -> navController.navigate(workoutsRoute(eventId)) })
+                         CalendarScreen(onOpenWorkouts = openWorkouts.takeIf { modules.workouts })
                     }
                     composable(AppScreen.Savings.route) {
                         ReadableWidth(maxWidth = 720.dp) {

@@ -219,6 +219,9 @@ class HomeViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState(today = LocalDate.now(clock)))
+
+    // Módulo de Ahorros: sin él no se ofrece apuntar el gasto de un evento completado
+    private var savingsModuleOn = true
     val uiState = _uiState.asStateFlow()
 
     private val _effect = Channel<HomeEffect>(Channel.BUFFERED)
@@ -296,10 +299,17 @@ class HomeViewModel @Inject constructor(
             .onEach { savings -> _uiState.update { it.copy(savings = savings) }; markLoaded(HomeSource.SAVINGS) }
             .launchIn(viewModelScope)
 
+        // Con un módulo apagado (Entrenos) su fila desaparece aunque esté encendida en Ajustes > Inicio
         getSettingsUseCase()
-            .map { it.home }
+            .map { it.applyModules().home }
             .distinctUntilChanged()
             .onEach { home -> _uiState.update { it.copy(home = home) }; markLoaded(HomeSource.HOME_SETTINGS) }
+            .launchIn(viewModelScope)
+
+        getSettingsUseCase()
+            .map { it.modules.savings }
+            .distinctUntilChanged()
+            .onEach { savingsModuleOn = it }
             .launchIn(viewModelScope)
 
         getSettingsUseCase()
@@ -586,8 +596,8 @@ class HomeViewModel @Inject constructor(
         val event = _uiState.value.timelineItems.filterIsInstance<SyncroItem.Event>().firstOrNull { it.id == eventId }
         viewModelScope.launch {
             toggleEventCompletionUseCase(eventId)
-            // Al completar una compra, una cena o el médico se ofrece apuntar lo que costó
-            if (event?.isCompleted == false) event.expenseDraft()?.let { _effect.send(HomeEffect.OfferExpense(it)) }
+            // Al completar una compra, una cena o el médico se ofrece apuntar lo que costó (si se usa Ahorros)
+            if (event?.isCompleted == false && savingsModuleOn) event.expenseDraft()?.let { _effect.send(HomeEffect.OfferExpense(it)) }
         }
     }
 

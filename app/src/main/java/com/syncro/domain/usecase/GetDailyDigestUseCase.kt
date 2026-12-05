@@ -31,7 +31,8 @@ class GetDailyDigestUseCase @Inject constructor(
         val today = LocalDate.now(clock)
         val todayItems = getTimeline(today).first()
         val tomorrowItems = getTimeline(today.plusDays(1)).first()
-        val assistant = settingsRepository.settings.first().assistant
+        val settings = settingsRepository.settings.first().applyModules()
+        val assistant = settings.assistant
 
         return DailyDigest(
             moment = moment,
@@ -44,7 +45,8 @@ class GetDailyDigestUseCase @Inject constructor(
             offerFocus = assistant.focusEnabled && focusRepository.getFocus(today).first() == null,
             offerLeftovers = assistant.leftoversEnabled,
             warnDayLoad = assistant.dayLoadEnabled,
-            isPayday = assistant.paydayDay?.let { paydayIn(YearMonth.from(today), it) == today } == true,
+            // Con Ahorros apagado la nómina no se anuncia (el día se guarda para cuando vuelva)
+            isPayday = settings.modules.savings && assistant.paydayDay?.let { paydayIn(YearMonth.from(today), it) == today } == true,
             // El correo de la noche ya se ha visto: solo se resume por la mañana
             mail = if (moment == DigestMoment.MORNING) getMailDigest() else null
         )

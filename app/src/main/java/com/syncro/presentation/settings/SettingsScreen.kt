@@ -29,6 +29,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.Email
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.syncro.data.preferences.ThemeMode
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.HomeSettings
 import com.syncro.domain.model.DataLossSummary
@@ -140,6 +142,7 @@ fun SettingsScreen(
             onDigestChange = viewModel::updateDigest,
             onAssistantChange = viewModel::updateAssistant,
             onHomeChange = viewModel::updateHome,
+            onModulesChange = viewModel::updateModules,
             onThemeChange = viewModel::setThemeMode,
             onLogoutClick = viewModel::requestLogout,
             onLogoutConfirm = viewModel::confirmLogout,
@@ -198,6 +201,7 @@ fun SettingsContent(
     onDigestChange: ((DigestSettings) -> DigestSettings) -> Unit,
     onAssistantChange: ((AssistantSettings) -> AssistantSettings) -> Unit,
     onHomeChange: ((HomeSettings) -> HomeSettings) -> Unit = {},
+    onModulesChange: ((AppModules) -> AppModules) -> Unit = {},
     onThemeChange: (ThemeMode) -> Unit,
     onLogoutClick: () -> Unit,
     onLogoutConfirm: () -> Unit,
@@ -213,6 +217,9 @@ fun SettingsContent(
     val digest = state.settings.digest
     val assistant = state.settings.assistant
     val home = state.settings.home
+    // Con un módulo apagado se esconden sus ajustes (se guardan tal cual para cuando vuelva)
+    val modules = state.settings.modules
+    val applied = state.settings.applyModules()
     // Qué hora se está cambiando (mañana o noche)
     var editingMorning by remember { mutableStateOf<Boolean?>(null) }
     var editingPayday by remember { mutableStateOf(false) }
@@ -268,15 +275,17 @@ fun SettingsContent(
                             Spacer(Modifier.height(16.dp))
                         }
                         SettingsCard {
+                            CategoryRow(SettingsPage.MODULES, modulesSummary(modules)) { page = it }
+                            SettingsDivider()
                             CategoryRow(SettingsPage.NOTIFICATIONS, if (notificationsAllowed) "Activadas" else "Desactivadas") { page = it }
                             SettingsDivider()
                             CategoryRow(SettingsPage.DIGEST, digestSummary(digest)) { page = it }
                             SettingsDivider()
                             CategoryRow(SettingsPage.MAIL, "Lo importante de tu correo, cada mañana") { onOpenMailDigest() }
                             SettingsDivider()
-                            CategoryRow(SettingsPage.HOME, homeSummary(state.settings.home, assistant)) { page = it }
+                            CategoryRow(SettingsPage.HOME, homeSummary(applied.home, applied.assistant)) { page = it }
                             SettingsDivider()
-                            CategoryRow(SettingsPage.ASSISTANT, assistantSummary(assistant)) { page = it }
+                            CategoryRow(SettingsPage.ASSISTANT, assistantSummary(applied.assistant, modules)) { page = it }
                             SettingsDivider()
                             CategoryRow(SettingsPage.DATA, "Exportar y copias de seguridad") { page = it }
                             SettingsDivider()
@@ -305,6 +314,8 @@ fun SettingsContent(
                             )
                         }
                     }
+
+                    SettingsPage.MODULES -> ModulesSettings(modules, onModulesChange, onOpenMailDigest)
 
                     SettingsPage.NOTIFICATIONS -> SettingsCard {
                         SwitchRow(
@@ -355,13 +366,15 @@ fun SettingsContent(
                             checked = assistant.dailyQuoteEnabled,
                             onCheckedChange = { on -> onAssistantChange { it.copy(dailyQuoteEnabled = on) } }
                         )
-                        SettingsDivider()
-                        SwitchRow(
-                            title = "Ahorros",
-                            subtitle = "El balance del mes y si algún presupuesto va justo",
-                            checked = assistant.homeSavingsEnabled,
-                            onCheckedChange = { on -> onAssistantChange { it.copy(homeSavingsEnabled = on) } }
-                        )
+                        if (modules.savings) {
+                            SettingsDivider()
+                            SwitchRow(
+                                title = "Ahorros",
+                                subtitle = "El balance del mes y si algún presupuesto va justo",
+                                checked = assistant.homeSavingsEnabled,
+                                onCheckedChange = { on -> onAssistantChange { it.copy(homeSavingsEnabled = on) } }
+                            )
+                        }
                         SettingsDivider()
                         SwitchRow(
                             title = "Tareas atrasadas",
@@ -369,13 +382,15 @@ fun SettingsContent(
                             checked = home.showOverdue,
                             onCheckedChange = { on -> onHomeChange { it.copy(showOverdue = on) } }
                         )
-                        SettingsDivider()
-                        SwitchRow(
-                            title = "Entrenos",
-                            subtitle = "Los de esta semana y las semanas seguidas entrenando (eventos de Deporte)",
-                            checked = home.showWorkouts,
-                            onCheckedChange = { on -> onHomeChange { it.copy(showWorkouts = on) } }
-                        )
+                        if (modules.workouts) {
+                            SettingsDivider()
+                            SwitchRow(
+                                title = "Entrenos",
+                                subtitle = "Los de esta semana y las semanas seguidas entrenando (eventos de Deporte)",
+                                checked = home.showWorkouts,
+                                onCheckedChange = { on -> onHomeChange { it.copy(showWorkouts = on) } }
+                            )
+                        }
                         SettingsDivider()
                         SwitchRow(
                             title = "Racha",
@@ -413,13 +428,15 @@ fun SettingsContent(
                             checked = assistant.leftoversEnabled,
                             onCheckedChange = { on -> onAssistantChange { it.copy(leftoversEnabled = on) } }
                         )
-                        SettingsDivider()
-                        SwitchRow(
-                            title = "Avisos de presupuesto",
-                            subtitle = "Te avisa al llegar al 80 % de un presupuesto y si te pasas",
-                            checked = assistant.budgetAlertsEnabled,
-                            onCheckedChange = { on -> onAssistantChange { it.copy(budgetAlertsEnabled = on) } }
-                        )
+                        if (modules.savings) {
+                            SettingsDivider()
+                            SwitchRow(
+                                title = "Avisos de presupuesto",
+                                subtitle = "Te avisa al llegar al 80 % de un presupuesto y si te pasas",
+                                checked = assistant.budgetAlertsEnabled,
+                                onCheckedChange = { on -> onAssistantChange { it.copy(budgetAlertsEnabled = on) } }
+                            )
+                        }
                         SettingsDivider()
                         SwitchRow(
                             title = "Solapes y días a tope",
@@ -427,13 +444,15 @@ fun SettingsContent(
                             checked = assistant.dayLoadEnabled,
                             onCheckedChange = { on -> onAssistantChange { it.copy(dayLoadEnabled = on) } }
                         )
-                        SettingsDivider()
-                        SwitchRow(
-                            title = "Entrenos",
-                            subtitle = "Cuenta tus entrenos de la semana y te anima si llevas días sin moverte",
-                            checked = assistant.workoutsEnabled,
-                            onCheckedChange = { on -> onAssistantChange { it.copy(workoutsEnabled = on) } }
-                        )
+                        if (modules.workouts) {
+                            SettingsDivider()
+                            SwitchRow(
+                                title = "Entrenos",
+                                subtitle = "Cuenta tus entrenos de la semana y te anima si llevas días sin moverte",
+                                checked = assistant.workoutsEnabled,
+                                onCheckedChange = { on -> onAssistantChange { it.copy(workoutsEnabled = on) } }
+                            )
+                        }
                         SettingsDivider()
                         SwitchRow(
                             title = "Replanificar la semana",
@@ -448,27 +467,29 @@ fun SettingsContent(
                             checked = assistant.followUpsEnabled,
                             onCheckedChange = { on -> onAssistantChange { it.copy(followUpsEnabled = on) } }
                         )
-                        SettingsDivider()
-                        SwitchRow(
-                            title = "Suscripciones y cargos fijos",
-                            subtitle = "Te dice cuánto pagas cada mes sin darte cuenta y si sigues usando cada suscripción",
-                            checked = assistant.leaksEnabled,
-                            onCheckedChange = { on -> onAssistantChange { it.copy(leaksEnabled = on) } }
-                        )
-                        SettingsDivider()
-                        SettingsRow(
-                            title = "Día de nómina",
-                            subtitle = "El día que cobras te ayuda a organizar el dinero del mes",
-                            onClick = { editingPayday = true },
-                            trailing = {
-                                Text(
-                                    paydayLabel(assistant.paydayDay),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        )
+                        if (modules.savings) {
+                            SettingsDivider()
+                            SwitchRow(
+                                title = "Suscripciones y cargos fijos",
+                                subtitle = "Te dice cuánto pagas cada mes sin darte cuenta y si sigues usando cada suscripción",
+                                checked = assistant.leaksEnabled,
+                                onCheckedChange = { on -> onAssistantChange { it.copy(leaksEnabled = on) } }
+                            )
+                            SettingsDivider()
+                            SettingsRow(
+                                title = "Día de nómina",
+                                subtitle = "El día que cobras te ayuda a organizar el dinero del mes",
+                                onClick = { editingPayday = true },
+                                trailing = {
+                                    Text(
+                                        paydayLabel(assistant.paydayDay),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            )
+                        }
                     }
 
                     SettingsPage.DATA -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -587,6 +608,8 @@ fun SettingsContent(
 /** Los apartados de Ajustes: cada uno es una página propia a la que se llega desde la lista. */
 enum class SettingsPage(val title: String, val icon: ImageVector) {
     ACCOUNT("Cuenta", Icons.Outlined.AccountCircle),
+    /** Qué partes de la app se usan (módulos): lo que se apaga desaparece de toda la app. */
+    MODULES("Qué usas", Icons.Outlined.Apps),
     NOTIFICATIONS("Notificaciones", Icons.Outlined.Notifications),
     DIGEST("Resumen del día", Icons.Outlined.WbSunny),
     /** No es un apartado de aquí: abre la pantalla del resumen del correo (con su aviso de privacidad). */
@@ -604,7 +627,54 @@ private fun digestSummary(digest: DigestSettings): String = listOfNotNull(
     digest.eveningTime.toDisplayTime().takeIf { digest.eveningEnabled }
 ).joinToString(" · ").ifEmpty { "Desactivado" }
 
-private fun assistantSummary(assistant: AssistantSettings): String = listOfNotNull(
+private fun modulesSummary(modules: AppModules): String = listOfNotNull(
+    "Tareas y calendario",
+    "Ahorros".takeIf { modules.savings },
+    "Entrenos".takeIf { modules.workouts }
+).joinToString(" · ")
+
+/**
+ * Qué partes de la app se usan. Tareas, calendario, notas y asistente no se apagan; Ahorros y
+ * Entrenos desaparecen de toda la app sin borrar nada. El resumen del correo tiene su página
+ * (con el aviso de privacidad que hay que ver antes de activarlo).
+ */
+@Composable
+private fun ModulesSettings(
+    modules: AppModules,
+    onModulesChange: ((AppModules) -> AppModules) -> Unit,
+    onOpenMailDigest: () -> Unit
+) {
+    SettingsCard {
+        SettingsRow(
+            title = "Tareas, calendario, notas y asistente",
+            subtitle = "Lo esencial de Syncro: siempre activado",
+            onClick = null
+        )
+        SettingsDivider()
+        SwitchRow(
+            title = "Ahorros",
+            subtitle = "Ingresos, gastos, presupuestos y nómina. Si lo apagas desaparece de toda la app, pero no se borra nada",
+            checked = modules.savings,
+            onCheckedChange = { on -> onModulesChange { it.copy(savings = on) } }
+        )
+        SettingsDivider()
+        SwitchRow(
+            title = "Entrenos",
+            subtitle = "Rutinas con series, kg y repeticiones. Si lo apagas desaparece de toda la app, pero no se borra nada",
+            checked = modules.workouts,
+            onCheckedChange = { on -> onModulesChange { it.copy(workouts = on) } }
+        )
+        SettingsDivider()
+        SettingsRow(
+            title = "Resumen del correo",
+            subtitle = "Lo importante de tu correo, cada mañana. Se configura en su página",
+            onClick = onOpenMailDigest,
+            trailing = { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null) }
+        )
+    }
+}
+
+private fun assistantSummary(assistant: AssistantSettings, modules: AppModules): String = listOfNotNull(
     "Prioridades".takeIf { assistant.focusEnabled },
     "Pendientes".takeIf { assistant.leftoversEnabled },
     "Presupuestos".takeIf { assistant.budgetAlertsEnabled },
@@ -613,7 +683,7 @@ private fun assistantSummary(assistant: AssistantSettings): String = listOfNotNu
     "Semana".takeIf { assistant.replanEnabled },
     "Seguimiento".takeIf { assistant.followUpsEnabled },
     "Suscripciones".takeIf { assistant.leaksEnabled },
-    assistant.paydayDay?.let { "Nómina día $it" }
+    assistant.paydayDay?.takeIf { modules.savings }?.let { "Nómina día $it" }
 ).joinToString(" · ").ifEmpty { "Sin preguntas" }
 
 private fun homeSummary(home: HomeSettings, assistant: AssistantSettings): String = listOfNotNull(

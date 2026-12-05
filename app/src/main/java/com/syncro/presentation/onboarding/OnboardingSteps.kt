@@ -23,6 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.syncro.data.preferences.ThemeMode
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.DigestSettings
 import com.syncro.presentation.theme.*
@@ -133,6 +134,53 @@ private fun Feature(emoji: String, title: String, text: String, accent: Color) {
             Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
+}
+
+// endregion
+
+// region Qué usas
+
+/**
+ * "¿Qué quieres usar?": tareas y calendario siempre; Ahorros y Entrenos se pueden apagar y
+ * desaparecen de la app (y de esta guía) sin borrar nada. El correo se activa luego en su página,
+ * que enseña antes el aviso de privacidad.
+ */
+@Composable
+fun ModulesStep(modules: AppModules, onModulesChange: ((AppModules) -> AppModules) -> Unit) {
+    val accent = OnboardingStep.MODULES.accent
+    StepTitle(
+        title = "¿Qué quieres usar?",
+        subtitle = "Syncro hace muchas cosas, pero no tienes por qué usarlas todas. Lo que apagues no te molestará."
+    )
+    OnboardingCard {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            EmojiBadge("📅", accent)
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Tareas, calendario y notas", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Lo esencial, siempre contigo", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        ToggleRow("💶", "Ahorros", "Ingresos, gastos, presupuestos y nómina", modules.savings, accent) { on ->
+            onModulesChange { it.copy(savings = on) }
+        }
+        ToggleRow("🏋️", "Entrenos", "Rutinas con series, kg y repeticiones", modules.workouts, accent) { on ->
+            onModulesChange { it.copy(workouts = on) }
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Text(
+        "📬 El resumen del correo lo puedes activar luego en Ajustes > Qué usas.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 // endregion
@@ -415,7 +463,11 @@ private fun SplitLabel(emoji: String, percent: String, label: String) {
 // region Asistente
 
 @Composable
-fun AssistantStep(assistant: AssistantSettings, onAssistantChange: ((AssistantSettings) -> AssistantSettings) -> Unit) {
+fun AssistantStep(
+    assistant: AssistantSettings,
+    modules: AppModules,
+    onAssistantChange: ((AssistantSettings) -> AssistantSettings) -> Unit
+) {
     val accent = OnboardingStep.ASSISTANT.accent
     StepTitle(
         title = "Tu asistente personal",
@@ -428,8 +480,10 @@ fun AssistantStep(assistant: AssistantSettings, onAssistantChange: ((AssistantSe
         ToggleRow("🧹", "Repaso de pendientes", "Qué hacer con lo que se quedó sin hacer", assistant.leftoversEnabled, accent) { on ->
             onAssistantChange { it.copy(leftoversEnabled = on) }
         }
-        ToggleRow("🎯", "Avisos de presupuesto", "Te aviso al llegar al 80 % de un presupuesto", assistant.budgetAlertsEnabled, accent) { on ->
-            onAssistantChange { it.copy(budgetAlertsEnabled = on) }
+        if (modules.savings) {
+            ToggleRow("🎯", "Avisos de presupuesto", "Te aviso al llegar al 80 % de un presupuesto", assistant.budgetAlertsEnabled, accent) { on ->
+                onAssistantChange { it.copy(budgetAlertsEnabled = on) }
+            }
         }
         ToggleRow("⚠️", "Solapes y días a tope", "Te aviso si se te pisan eventos o vas muy cargado", assistant.dayLoadEnabled, accent) { on ->
             onAssistantChange { it.copy(dayLoadEnabled = on) }
@@ -537,7 +591,9 @@ private fun ThemeMock(mode: ThemeMode) {
 @Composable
 fun DoneStep(state: OnboardingUiState, notificationsAllowed: Boolean) {
     val digest = state.settings.digest
-    val assistant = state.settings.assistant
+    val modules = state.settings.modules
+    // Con un módulo apagado no se cuentan sus ayudas (la nómina, los presupuestos)
+    val assistant = state.settings.applyModules().assistant
     StepTitle(
         title = state.firstName?.let { "¡Todo listo, $it!" } ?: "¡Todo listo!",
         subtitle = "Así ha quedado. Lo puedes cambiar cuando quieras en Ajustes ⚙️"
@@ -551,8 +607,11 @@ fun DoneStep(state: OnboardingUiState, notificationsAllowed: Boolean) {
             digest.eveningTime.format(TIME).takeIf { digest.eveningEnabled }?.let { "🌙 $it" }
         )
         add(if (times.isEmpty()) "📭 Sin resúmenes diarios" else times.joinToString(" · "))
-        add(assistant.paydayDay?.let { "💶 Nómina el día $it" } ?: "💶 Sin nómina")
-        if (assistant.homeSavingsEnabled) add("📊 Ahorros en Inicio")
+        if (modules.savings) {
+            add(assistant.paydayDay?.let { "💶 Nómina el día $it" } ?: "💶 Sin nómina")
+            if (assistant.homeSavingsEnabled) add("📊 Ahorros en Inicio")
+        }
+        if (modules.workouts) add("🏋️ Entrenos")
         add(if (helpers == 0) "🤖 Asistente en silencio" else "🤖 $helpers ${if (helpers == 1) "ayuda" else "ayudas"} del asistente")
         add(
             when (state.themeMode) {

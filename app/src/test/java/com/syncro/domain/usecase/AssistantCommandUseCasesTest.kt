@@ -6,9 +6,12 @@ import com.syncro.domain.model.CommandUndo
 import com.syncro.domain.model.MovementCategory
 import com.syncro.domain.model.SavingsAccount
 import com.syncro.domain.model.ArgbColor
+import com.syncro.domain.model.AppModules
+import com.syncro.domain.model.AppSettings
 import com.syncro.testutil.CallLog
 import com.syncro.testutil.DAY
 import com.syncro.testutil.FakeEventRepository
+import com.syncro.testutil.FakeSettingsRepository
 import com.syncro.testutil.FakeGoogleSyncRepository
 import com.syncro.testutil.FakeMovementRepository
 import com.syncro.testutil.FakeNoteRepository
@@ -49,6 +52,7 @@ class AssistantCommandUseCasesTest {
     private val movements = FakeMovementRepository()
     private val accounts = FakeSavingsAccountRepository(movements)
     private val notes = FakeNoteRepository()
+    private val settings = FakeSettingsRepository()
     private val clock = Clock.fixed(DAY.atTime(10, 0).toInstant(ZoneOffset.UTC), ZoneOffset.UTC)
 
     private val generate = GenerateRepeatsUseCase(series, tasks, events, google, clock)
@@ -60,7 +64,7 @@ class AssistantCommandUseCasesTest {
     private val interpret = InterpretCommandUseCase(RuleBasedCommandInterpreter())
     private val answer = AnswerQuestionUseCase(getTasks, getEvents, movements, notes, clock)
     private val resolveAccount = ResolveMovementAccountUseCase(accounts)
-    private val reply = ReplyToCommandUseCase(find, answer, resolveAccount, clock)
+    private val reply = ReplyToCommandUseCase(find, answer, resolveAccount, settings, clock)
     private val execute = ExecuteCommandUseCase(
         SaveTaskUseCase(tasks, google, series, generate), SaveEventUseCase(events, google, series, generate),
         SaveMovementUseCase(movements), resolveAccount, find, moveTasks, reschedule, clock
@@ -111,6 +115,20 @@ class AssistantCommandUseCasesTest {
         undo(outcome.undo!!)
 
         assertTrue(movements.movements.value.isEmpty())
+    }
+
+    @Test
+    fun `con Ahorros apagado no se propone apuntar un gasto ni se habla de dinero`() = runTest {
+        settings.current.value = AppSettings(modules = AppModules(savings = false))
+
+        val expense = reply(action("gasté 12,50 en el súper"))
+        val question = reply(interpret("¿cuánto gasté en ocio en octubre?", DAY.atTime(10, 0)))
+
+        assertFalse(expense.needsConfirmation)
+        assertTrue(expense.text.contains("Ahorros apagado"))
+        assertTrue(question.text.contains("Ahorros apagado"))
+        // Lo demás sigue funcionando
+        assertTrue(reply(action("mañana dentista a las 5")).needsConfirmation)
     }
 
     @Test

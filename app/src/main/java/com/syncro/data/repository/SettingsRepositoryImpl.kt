@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.syncro.data.local.toLocalTimeOrMidnight
 import com.syncro.data.local.toStoredTime
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AppSettings
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.DigestSettings
@@ -51,6 +52,8 @@ class SettingsRepositoryImpl @Inject constructor(
     private val HOME_NOTES = booleanPreferencesKey("home_show_notes")
     private val HOME_OVERDUE = booleanPreferencesKey("home_show_overdue")
     private val HOME_WORKOUTS = booleanPreferencesKey("home_show_workouts")
+    private val MODULE_SAVINGS = booleanPreferencesKey("module_savings")
+    private val MODULE_WORKOUTS = booleanPreferencesKey("module_workouts")
 
     override val settings: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
         val defaults = AppSettings()
@@ -82,6 +85,10 @@ class SettingsRepositoryImpl @Inject constructor(
                 showOverdue = prefs[HOME_OVERDUE] ?: defaults.home.showOverdue,
                 showWorkouts = prefs[HOME_WORKOUTS] ?: defaults.home.showWorkouts
             ),
+            modules = AppModules(
+                savings = prefs[MODULE_SAVINGS] ?: defaults.modules.savings,
+                workouts = prefs[MODULE_WORKOUTS] ?: defaults.modules.workouts
+            ),
             onboardingCompleted = prefs[ONBOARDING_COMPLETED] ?: defaults.onboardingCompleted
         )
     }
@@ -109,6 +116,8 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[HOME_NOTES] = settings.home.showNotes
             prefs[HOME_OVERDUE] = settings.home.showOverdue
             prefs[HOME_WORKOUTS] = settings.home.showWorkouts
+            prefs[MODULE_SAVINGS] = settings.modules.savings
+            prefs[MODULE_WORKOUTS] = settings.modules.workouts
             // Sin nómina no se guarda nada: así lo de fábrica (null) vuelve tal cual
             val payday = settings.assistant.paydayDay
             if (payday != null) prefs[PAYDAY_DAY] = payday else prefs.remove(PAYDAY_DAY)

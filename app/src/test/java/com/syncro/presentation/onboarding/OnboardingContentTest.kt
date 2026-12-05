@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.syncro.data.preferences.ThemeMode
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AppSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,6 +47,7 @@ class OnboardingContentTest {
                 },
                 onDigestChange = { change -> state = state.copy(settings = state.settings.copy(digest = change(state.settings.digest))) },
                 onAssistantChange = { change -> state = state.copy(settings = state.settings.copy(assistant = change(state.settings.assistant))) },
+                onModulesChange = { change -> state = state.copy(settings = state.settings.copy(modules = change(state.settings.modules))) },
                 onThemeChange = { state = state.copy(themeMode = it) },
                 onFinish = { finished++ },
                 showMascot = false
@@ -68,6 +70,7 @@ class OnboardingContentTest {
     fun `se puede saltar en cualquier momento`() {
         show()
         compose.onNodeWithText("Empezar ✨").performClick()
+        next() // ¿Qué quieres usar?
 
         compose.onNodeWithText("Saltar").performClick()
 
@@ -78,8 +81,9 @@ class OnboardingContentTest {
     fun `los avisos piden el permiso y dejan elegir los resumenes`() {
         show()
         compose.onNodeWithText("Empezar ✨").performClick()
+        next() // ¿Qué quieres usar?
 
-        compose.onNodeWithContentDescription("Paso 1 de 4").assertExists()
+        compose.onNodeWithContentDescription("Paso 2 de 5").assertExists()
         compose.onNodeWithText("🔔  Activar notificaciones").performScrollTo().performClick()
         compose.onNodeWithText("Notificaciones activadas").assertIsDisplayed()
         compose.onNodeWithContentDescription("Resumen de la noche").performScrollTo().performClick()
@@ -92,6 +96,7 @@ class OnboardingContentTest {
     fun `elegir el dia de cobro lo guarda y explica como iran los meses`() {
         show()
         compose.onNodeWithText("Empezar ✨").performClick()
+        next() // ¿Qué quieres usar?
         next()
 
         compose.onNodeWithContentDescription("Día 27").performScrollTo().performClick()
@@ -105,6 +110,7 @@ class OnboardingContentTest {
     fun `el asistente viene encendido y se puede apagar lo que no se quiera`() {
         show()
         compose.onNodeWithText("Empezar ✨").performClick()
+        next() // ¿Qué quieres usar?
         next()
         next()
 
@@ -118,6 +124,7 @@ class OnboardingContentTest {
     fun `atras vuelve al paso anterior`() {
         show()
         compose.onNodeWithText("Empezar ✨").performClick()
+        next() // ¿Qué quieres usar?
         next()
 
         compose.onNodeWithContentDescription("Paso anterior").performClick()
@@ -131,6 +138,7 @@ class OnboardingContentTest {
         notificationsAllowed = true
         show()
         compose.onNodeWithText("Empezar ✨").performClick()
+        next() // ¿Qué quieres usar?
         repeat(3) { next() }
 
         compose.onNodeWithContentDescription("Tema Oscuro").performClick()
@@ -145,5 +153,38 @@ class OnboardingContentTest {
 
         compose.onNodeWithText("Ir a mi día 🚀").performClick()
         assertEquals(1, finished)
+    }
+
+    @Test
+    fun `primero pregunta que se quiere usar y apagar Ahorros se salta el paso del dinero`() {
+        show()
+        compose.onNodeWithText("Empezar ✨").performClick()
+
+        compose.onNodeWithText("¿Qué quieres usar?").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Ahorros").performScrollTo().performClick()
+        assertFalse(state.settings.modules.savings)
+        // Sin el paso del dinero quedan 4 pasos de ajustes
+        compose.onNodeWithContentDescription("Paso 1 de 4").assertExists()
+
+        next() // Avisos
+        next() // Sin Ahorros, directo al asistente
+
+        compose.onNodeWithText("Tu asistente personal").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Avisos de presupuesto").assertDoesNotExist()
+        // Y atrás tampoco pasa por el dinero
+        compose.onNodeWithContentDescription("Paso anterior").performClick()
+        compose.onNodeWithText("Que no se te escape nada").assertIsDisplayed()
+    }
+
+    @Test
+    fun `el resumen final no habla de nomina sin Ahorros y cuenta los entrenos`() {
+        state = state.copy(settings = AppSettings(modules = AppModules(savings = false, workouts = true)))
+        show()
+        compose.onNodeWithText("Empezar ✨").performClick()
+        repeat(4) { next() } // Qué usas, avisos, asistente, tema
+
+        compose.onNodeWithText("¡Todo listo, Ana!").assertIsDisplayed()
+        compose.onNodeWithText("🏋️ Entrenos").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("💶 Sin nómina").assertDoesNotExist()
     }
 }

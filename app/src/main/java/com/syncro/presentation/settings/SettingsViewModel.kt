@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.syncro.data.preferences.ThemeMode
 import com.syncro.data.preferences.ThemePreferences
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AppSettings
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.HomeSettings
@@ -69,6 +70,8 @@ class SettingsViewModel @Inject constructor(
     fun updateAssistant(change: (AssistantSettings) -> AssistantSettings) = update { it.copy(assistant = change(it.assistant)) }
 
     fun updateHome(change: (HomeSettings) -> HomeSettings) = update { it.copy(home = change(it.home)) }
+
+    fun updateModules(change: (AppModules) -> AppModules) = update { it.copy(modules = change(it.modules)) }
 
     private fun update(change: (AppSettings) -> AppSettings) {
         viewModelScope.launch {

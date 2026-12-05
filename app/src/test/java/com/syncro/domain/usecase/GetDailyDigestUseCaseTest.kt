@@ -1,5 +1,6 @@
 package com.syncro.domain.usecase
 
+import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AppSettings
 import com.syncro.domain.model.AssistantSettings
 import com.syncro.domain.model.DailyFocus
@@ -91,6 +92,10 @@ class GetDailyDigestUseCaseTest {
         assertTrue(getDigest(DigestMoment.MORNING)!!.isPayday)
 
         settings.current.value = AppSettings(assistant = AssistantSettings(paydayDay = DAY.dayOfMonth + 1))
+        assertFalse(getDigest(DigestMoment.MORNING)!!.isPayday)
+
+        // Con Ahorros apagado no se anuncia, aunque el día siga guardado
+        settings.current.value = AppSettings(assistant = AssistantSettings(paydayDay = DAY.dayOfMonth), modules = AppModules(savings = false))
         assertFalse(getDigest(DigestMoment.MORNING)!!.isPayday)
     }
 
