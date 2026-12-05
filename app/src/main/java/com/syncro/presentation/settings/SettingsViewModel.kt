@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.syncro.data.preferences.ThemeMode
 import com.syncro.data.preferences.ThemePreferences
+import com.syncro.data.preferences.AssistantPreferences
 import com.syncro.domain.model.AppModules
 import com.syncro.domain.model.AppSettings
 import com.syncro.domain.model.AssistantSettings
@@ -29,6 +30,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDate
 import javax.inject.Inject
 
 data class SettingsUiState(
@@ -50,7 +53,10 @@ class SettingsViewModel @Inject constructor(
     private val logout: LogoutUseCase,
     private val exportMovementsCsv: ExportMovementsCsvUseCase,
     private val createBackup: CreateBackupUseCase,
-    private val restoreBackup: RestoreBackupUseCase
+    private val restoreBackup: RestoreBackupUseCase,
+    // El asistente recuerda la copia una vez al mes si no se ha hecho: aquí se apunta cuándo se hizo
+    private val assistantPreferences: AssistantPreferences,
+    private val clock: Clock
 ) : ViewModel() {
 
     private val dialog = MutableStateFlow(SettingsUiState())
@@ -90,6 +96,7 @@ class SettingsViewModel @Inject constructor(
     /** Copia de notas, movimientos, presupuestos, rutinas y entrenos; [write] la guarda donde eligió el usuario. */
     fun createBackup(write: suspend (String) -> Unit) = fileJob {
         write(createBackup())
+        assistantPreferences.recordBackup(LocalDate.now(clock))
         "Copia de seguridad guardada ✅"
     }
 

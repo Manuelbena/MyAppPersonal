@@ -83,6 +83,8 @@ fun SettingsScreen(
     onOpenOnboarding: () -> Unit = {},
     // "Resumen del correo": pantalla propia, con el aviso de privacidad antes de activarlo
     onOpenMailDigest: () -> Unit = {},
+    // Abrir directamente en un apartado (p. ej. "Tus datos" desde el recordatorio de copia del chat)
+    initialPage: SettingsPage? = null,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -150,6 +152,7 @@ fun SettingsScreen(
             onOpenLegal = onOpenLegal,
             onOpenOnboarding = onOpenOnboarding,
             onOpenMailDigest = onOpenMailDigest,
+            initialPage = initialPage,
             onExportCsv = { csvLauncher.launch("syncro-movimientos-$today.csv") },
             onBackup = { backupLauncher.launch("syncro-copia-$today.json") },
             // Algunos gestores de archivos no reconocen .json y lo marcan como binario o texto
@@ -212,6 +215,7 @@ fun SettingsContent(
     onExportCsv: () -> Unit = {},
     onBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
+    initialPage: SettingsPage? = null,
     modifier: Modifier = Modifier
 ) {
     val digest = state.settings.digest
@@ -224,7 +228,7 @@ fun SettingsContent(
     var editingMorning by remember { mutableStateOf<Boolean?>(null) }
     var editingPayday by remember { mutableStateOf(false) }
     // Apartado abierto; null = la lista de categorías. Sobrevive a girar la pantalla
-    var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
+    var page by rememberSaveable { mutableStateOf(initialPage) }
     // El botón atrás del móvil vuelve a la lista antes de salir de Ajustes
     BackHandler(enabled = page != null) { page = null }
 

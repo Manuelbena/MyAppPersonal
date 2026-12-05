@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.syncro.domain.model.BackupAnswer
 import com.syncro.domain.model.DigestAnswer
 import com.syncro.domain.model.HabitAnswer
 import com.syncro.domain.model.LeftoverChoice
@@ -44,6 +45,8 @@ class AssistantPreferences @Inject constructor(
     private val READ_MESSAGE_IDS = stringSetPreferencesKey("assistant_read_message_ids")
     private val CLEARED_MESSAGE_IDS = stringSetPreferencesKey("assistant_cleared_message_ids")
     private val DISMISSED_UPDATE_VERSION = intPreferencesKey("dismissed_update_version")
+    private val LAST_BACKUP_DATE = stringPreferencesKey("last_backup_date")
+    private val BACKUP_ANSWERS = stringSetPreferencesKey("backup_answers")
 
     val digestAnswer: Flow<DigestAnswer?> = context.assistantDataStore.data
         .map { prefs -> prefs[DIGEST_ANSWER]?.let { name -> DigestAnswer.entries.firstOrNull { it.name == name } } }
@@ -221,6 +224,26 @@ class AssistantPreferences @Inject constructor(
 
     /** La versión nueva a la que se contestó "Más tarde" (una más nueva se vuelve a anunciar). */
     val dismissedUpdateVersion: Flow<Int?> = context.assistantDataStore.data.map { it[DISMISSED_UPDATE_VERSION] }
+
+    /** Día de la última copia de seguridad guardada (para el recordatorio mensual). */
+    val lastBackupDate: Flow<LocalDate?> = context.assistantDataStore.data
+        .map { prefs -> prefs[LAST_BACKUP_DATE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } }
+
+    suspend fun recordBackup(date: LocalDate) {
+        context.assistantDataStore.edit { it[LAST_BACKUP_DATE] = date.toString() }
+    }
+
+    /** Lo contestado a cada recordatorio de copia: id del mensaje (`backup-AAAA-MM`) → respuesta. */
+    val backupAnswers: Flow<Map<String, BackupAnswer>> = context.assistantDataStore.data.map { prefs ->
+        prefs[BACKUP_ANSWERS].orEmpty().mapNotNull { entry ->
+            val (id, name) = entry.split("=", limit = 2).takeIf { it.size == 2 } ?: return@mapNotNull null
+            BackupAnswer.entries.firstOrNull { it.name == name }?.let { id to it }
+        }.toMap()
+    }
+
+    suspend fun saveBackupAnswer(id: String, answer: BackupAnswer) {
+        context.assistantDataStore.edit { it[BACKUP_ANSWERS] = it[BACKUP_ANSWERS].orEmpty() + "$id=${answer.name}" }
+    }
 
     suspend fun dismissUpdate(versionCode: Int) {
         context.assistantDataStore.edit { it[DISMISSED_UPDATE_VERSION] = versionCode }

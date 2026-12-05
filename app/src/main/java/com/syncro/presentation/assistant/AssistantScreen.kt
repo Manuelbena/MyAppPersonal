@@ -87,6 +87,8 @@ fun AssistantMainScreen(
     viewModel: AssistantViewModel,
     // "Apuntar nómina": abre Ahorros con el formulario de ingreso preparado
     onRegisterSalary: () -> Unit = {},
+    // "Hacer copia" en el recordatorio de copia de seguridad: abre Ajustes > Tus datos
+    onOpenBackup: () -> Unit = {},
     // Desde el widget o el aviso: abrir con la caja de escribir lista o dictando ya
     inputMode: AssistantInputMode? = null,
     onInputModeHandled: () -> Unit = {}
@@ -154,6 +156,11 @@ fun AssistantMainScreen(
                 ChatReply.LEAK_KEEP, ChatReply.LEAK_CANCEL -> viewModel.answerLeak(reply, messageId)
                 ChatReply.REPLAN_MOVE, ChatReply.REPLAN_KEEP -> viewModel.answerReplan(reply)
                 ChatReply.FOLLOWUP_OK, ChatReply.FOLLOWUP_POSTPONE -> viewModel.answerFollowUp(reply, messageId)
+                ChatReply.BACKUP_NOW -> {
+                    viewModel.answerBackup(reply)
+                    onOpenBackup()
+                }
+                ChatReply.BACKUP_LATER -> viewModel.answerBackup(reply)
             }
         },
         onTaskAction = viewModel::resolveLeftover,

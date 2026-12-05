@@ -5,6 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.syncro.data.preferences.AssistantPreferences
 import com.syncro.domain.model.AppUpdate
 import com.syncro.domain.model.AssistantConversation
+import com.syncro.domain.model.BackupAnswer
+import com.syncro.domain.model.BackupReminder
+import com.syncro.domain.model.backupMessageId
+import com.syncro.domain.model.backupReminderFor
+import com.syncro.domain.model.localOnlyItems
 import com.syncro.domain.model.BudgetAlert
 import com.syncro.domain.model.ChatReply
 import com.syncro.domain.model.DailyFocus
@@ -55,6 +60,7 @@ import com.syncro.domain.usecase.GetBudgetsUseCase
 import com.syncro.domain.usecase.ObserveSavingsAccountsUseCase
 import com.syncro.domain.usecase.GetLeftoverTasksUseCase
 import com.syncro.domain.usecase.GetMonthMovementsUseCase
+import com.syncro.domain.usecase.GetDataLossSummaryUseCase
 import com.syncro.domain.usecase.GetSettingsUseCase
 import com.syncro.domain.usecase.MoveTasksUseCase
 import com.syncro.domain.usecase.ToggleTaskCompletionUseCase
@@ -98,6 +104,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.YearMonth
 import javax.inject.Inject
 
 data class AssistantUiState(val conversation: AssistantConversation, val unreadCount: Int, val today: LocalDate)
@@ -134,7 +141,9 @@ class AssistantViewModel @Inject constructor(
     // Cargos fijos, replanificar la semana y seguimiento de cosas grandes
     observeRecurringCharges: ObserveRecurringChargesUseCase,
     private val saveTask: SaveTaskUseCase,
-    private val rescheduleEvent: RescheduleEventUseCase
+    private val rescheduleEvent: RescheduleEventUseCase,
+    // Recordatorio mensual de copia de seguridad: cuánto hay solo en el móvil
+    private val getDataLossSummary: GetDataLossSummaryUseCase
 ) : ViewModel() {
 
     // Lo decide Android (permiso, notificaciones silenciadas): la pantalla lo comprueba y lo pasa
@@ -338,8 +347,21 @@ class AssistantViewModel @Inject constructor(
             }
         }
 
-    private data class Inbox(val commands: List<CommandExchange>, val leaks: Leaks, val replan: Replan, val followUps: FollowUps)
-    private val inbox = combine(commands, leaks, replan, followUps, ::Inbox)
+    // Copia de seguridad: el recordatorio de este mes (si toca o si ya se contestó) y lo contestado
+    private data class Backup(val reminder: BackupReminder?, val answer: BackupAnswer?)
+    private val backup = combine(refreshTick, preferences.lastBackupDate, preferences.backupAnswers) { _, last, answers -> last to answers }
+        .map { (last, answers) ->
+            val today = LocalDate.now(clock)
+            val summary = getDataLossSummary()
+            val answer = answers[backupMessageId(YearMonth.from(today))]
+            // Contestado este mes, se queda en el chat aunque ya no toque (p. ej. tras hacer la copia)
+            val reminder = backupReminderFor(today, last, summary)
+                ?: answer?.let { BackupReminder(YearMonth.from(today), summary.localOnlyItems, last) }
+            Backup(reminder, answer)
+        }
+
+    private data class Inbox(val commands: List<CommandExchange>, val leaks: Leaks, val replan: Replan, val followUps: FollowUps, val backup: Backup)
+    private val inbox = combine(commands, leaks, replan, followUps, backup, ::Inbox)
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private data class Extras(val clearedIds: Set<String>, val update: AppUpdate?, val dismissedUpdate: Int?, val stuck: Stuck, val inbox: Inbox)
@@ -376,6 +398,8 @@ class AssistantViewModel @Inject constructor(
             replanAnswers = inbox.replan.answers,
             followUp = inbox.followUps.question,
             followUpAnswers = inbox.followUps.answers,
+            backup = inbox.backup.reminder,
+            backupAnswer = inbox.backup.answer,
             clearedIds = clearedIds,
             today = LocalDate.now(clock)
         )
@@ -640,6 +664,16 @@ class AssistantViewModel @Inject constructor(
             preferences.saveReplanAnswer(proposal.weekStart, move)
             if (move) proposal.moves.groupBy({ it.to }, { it.task.id }).forEach { (date, ids) -> moveTasks(ids, date) }
         }
+    }
+
+    /** Copia de seguridad: "Hacer copia" (la pantalla abre además Ajustes > Tus datos) o "Ahora no" (hasta el mes que viene). */
+    fun answerBackup(reply: ChatReply) {
+        val answer = when (reply) {
+            ChatReply.BACKUP_NOW -> BackupAnswer.NOW
+            ChatReply.BACKUP_LATER -> BackupAnswer.LATER
+            else -> return
+        }
+        viewModelScope.launch { preferences.saveBackupAnswer(backupMessageId(YearMonth.from(LocalDate.now(clock))), answer) }
     }
 
     /** Seguimiento de algo grande: va bien, o pasa a la semana que viene (mismo día de la semana y hora). */

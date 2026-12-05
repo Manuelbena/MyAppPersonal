@@ -44,7 +44,10 @@ enum class ChatReply {
     REPLAN_KEEP,
     /** Seguimiento de algo grande: va bien, o pasarlo una semana. */
     FOLLOWUP_OK,
-    FOLLOWUP_POSTPONE
+    FOLLOWUP_POSTPONE,
+    /** Copia de seguridad: abrir Ajustes > Tus datos, o dejarlo para el mes que viene. */
+    BACKUP_NOW,
+    BACKUP_LATER
 }
 
 data class ChatOption(val reply: ChatReply, val label: String)
@@ -137,6 +140,9 @@ fun assistantConversation(
     // Seguimiento de algo grande que se acerca y lo contestado
     followUp: FollowUp? = null,
     followUpAnswers: List<FollowUpAnswer> = emptyList(),
+    // Recordatorio de copia de seguridad de este mes y lo contestado
+    backup: BackupReminder? = null,
+    backupAnswer: BackupAnswer? = null,
     clearedIds: Set<String> = emptySet(),
     today: LocalDate? = null
 ): AssistantConversation {
@@ -198,6 +204,8 @@ fun assistantConversation(
     followUp?.takeIf { question -> followUpAnswers.none { it.id == question.id } }?.let { question ->
         today?.let { blocks += Moment(it, FOLLOW_UP_ORDER) to listOf(followUpQuestion(question, it)) }
     }
+    // La copia de seguridad, detrás de lo demás de hoy (no corre prisa)
+    backup?.let { reminder -> today?.let { blocks += Moment(it, BACKUP_ORDER) to backupMessages(reminder, backupAnswer) } }
     // Lo que se escribió en el chat, en el día en que se escribió
     commands.forEach { blocks += Moment(it.at.toLocalDate(), COMMAND_ORDER) to commandMessages(it) }
     blocks.sortedWith(compareBy({ it.first.day }, { it.first.order })).forEach { (moment, block) ->
@@ -225,6 +233,7 @@ private fun reviewMoment(reviewDate: LocalDate, target: MoveTarget) = Moment(
 private const val REPLAN_ORDER = -1
 private const val LEAK_ORDER = 8
 private const val FOLLOW_UP_ORDER = 9
+private const val BACKUP_ORDER = 9
 private const val COMMAND_ORDER = 10
 private const val WEEK_ORDER = -2
 private const val PAYDAY_ORDER = -1
@@ -773,6 +782,42 @@ private fun commandMessages(exchange: CommandExchange): List<ChatMessage> {
         ExchangeStatus.ANSWERED -> assistant(id, exchange.reply)
     }
     return listOf(user("$id-you", exchange.text), answer)
+}
+
+// endregion
+
+// region Copia de seguridad
+
+private fun backupQuestionText(reminder: BackupReminder): String {
+    val things = if (reminder.localItems == 1) "1 cosa" else "${reminder.localItems} cosas"
+    val since = reminder.lastBackup?.let { "Tu última copia es del ${it.dayOfMonth}/${it.monthValue}." } ?: "Aún no has hecho ninguna copia."
+    return "💾 Tienes $things que solo están en este móvil (notas, ahorros, entrenos). $since " +
+        "Si lo pierdes o lo cambias, se irían. ¿Hacemos una copia? Es un archivo que guardas donde quieras."
+}
+
+private fun backupMessages(reminder: BackupReminder, answer: BackupAnswer?): List<ChatMessage> {
+    val id = backupMessageId(reminder.month)
+    val question = assistant(
+        id,
+        backupQuestionText(reminder),
+        options = if (answer != null) emptyList() else listOf(
+            ChatOption(ChatReply.BACKUP_NOW, "Hacer copia"),
+            ChatOption(ChatReply.BACKUP_LATER, "Ahora no")
+        )
+    )
+    return when (answer) {
+        null -> listOf(question)
+        BackupAnswer.NOW -> listOf(
+            question,
+            user("$id-answer", "Hacer copia"),
+            assistant("$id-done", "Te llevo a Ajustes > Tus datos: pulsa «Hacer copia de seguridad» y guárdala en Drive o donde quieras. 👍")
+        )
+        BackupAnswer.LATER -> listOf(
+            question,
+            user("$id-answer", "Ahora no"),
+            assistant("$id-done", "¡Vale! Te lo recuerdo el mes que viene. La tienes siempre en Ajustes > Tus datos.")
+        )
+    }
 }
 
 // endregion

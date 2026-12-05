@@ -60,6 +60,7 @@ import com.syncro.presentation.login.LoginScreen
 import com.syncro.presentation.notes.NotesListScreen
 import com.syncro.presentation.savings.BudgetBreakdownScreen
 import com.syncro.presentation.savings.SavingsScreen
+import com.syncro.presentation.settings.SettingsPage
 import com.syncro.presentation.settings.SettingsScreen
 import com.syncro.presentation.onboarding.OnboardingScreen
 import com.syncro.presentation.onboarding.OnboardingViewModel
@@ -141,6 +142,8 @@ fun MainScaffold(
     var floatingNavSpace by remember { mutableStateOf(120.dp) }
     // Ingreso o gasto pedido desde el widget de Ahorros: Ahorros abre ese formulario
     var openMovementForm by remember { mutableStateOf<MovementType?>(null) }
+    // "Hacer copia" en el chat: Ajustes se abre en "Tus datos"
+    var settingsPage by remember { mutableStateOf<SettingsPage?>(null) }
     if (navItems.any { it.route == currentRoute }) lastBottomRoute = currentRoute
 
     SyncroTheme(darkTheme = isDarkTheme) {
@@ -384,7 +387,8 @@ fun MainScaffold(
                                     onboardingViewModel.restart()
                                     navController.navigate(AppScreen.Onboarding.route)
                                 },
-                                onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) }
+                                onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) },
+                                initialPage = remember { settingsPage.also { settingsPage = null } }
                             )
                         }
                     }
@@ -436,6 +440,10 @@ fun MainScaffold(
                                 viewModel = assistantViewModel,
                                 inputMode = assistantInput,
                                 onInputModeHandled = onAssistantInputHandled,
+                                onOpenBackup = {
+                                    settingsPage = SettingsPage.DATA
+                                    navController.navigate(AppScreen.Settings.route)
+                                },
                                 onRegisterSalary = {
                                     openSalaryForm = true
                                     navigateToTab(AppScreen.Savings)
