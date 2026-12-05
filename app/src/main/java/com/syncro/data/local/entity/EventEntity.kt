@@ -30,5 +30,10 @@ data class EventEntity(
     // Serie de la que es una repetición (repeat_series.id); null si no se repite
     val seriesId: String? = null,
     // Aviso que publica la app: minutos antes de empezar (negativo = después); null = sin aviso
-    val reminderMinutes: Int? = null
+    val reminderMinutes: Int? = null,
+    // Invitados de Google Calendar (con quién se comparte), codificados con encodeGuests; "" = ninguno
+    @ColumnInfo(defaultValue = "") val guests: String = "",
+    // Los invitados cambiaron en la app y hay que mandarlos a Google (y que avise a los invitados).
+    // Sin cambios no se mandan: un patch con la lista la reemplazaría entera. markSynced lo limpia
+    @ColumnInfo(defaultValue = "0") val guestsChanged: Boolean = false
 )

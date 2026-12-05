@@ -228,19 +228,6 @@ class TimelineComponentsTest {
     }
 
     @Test
-    fun `un hueco libre propone entrenar solo si se le pasa y si da tiempo`() {
-        var trained = 0
-        compose.setContent {
-            Column {
-                FreeGapRow(FreeGap(at("17:00"), at("18:30")), onWorkout = { trained++ }) {}
-            }
-        }
-
-        compose.onNodeWithText("🏋️ Entrenar").performClick()
-        assertEquals(1, trained)
-    }
-
-    @Test
     fun `añadir tarea desde la lista guarda con intro y deja el campo para otra`() {
         val added = mutableListOf<String>()
         compose.setContent {

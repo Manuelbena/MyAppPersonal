@@ -34,7 +34,9 @@ sealed class SyncroItem {
         /** Cómo se repite su serie, para mostrarlo; null si no se repite. */
         val repeat: Recurrence? = null,
         /** Aviso: cuántos minutos antes de empezar (negativo = después, p. ej. "ese día a las 9:00" en uno de todo el día); null = sin aviso. */
-        val reminderMinutes: Int? = null
+        val reminderMinutes: Int? = null,
+        /** Con quién se comparte (invitados de Google Calendar, ver `EventGuest`); vacío = solo mío. */
+        val guests: List<EventGuest> = emptyList()
     ) : SyncroItem() {
         /**
          * Los eventos de día completo se guardan como 00:00–00:00 (así llegan también desde

@@ -457,3 +457,71 @@ private val NUMBER_WORDS = mapOf(
 // endregion
 
 // endregion
+
+/**
+ * Una tarea dicha en voz alta desde "Añadir tarea" ("comprar pilas el viernes", "recuérdame llamar
+ * al seguro mañana"): el título sin "recuérdame / tengo que…" ni el día, y el día dicho o, si no
+ * se dijo ninguno, [fallback] (el que se está mirando). Las tareas solo tienen día: una hora dicha
+ * se queda en el título ("Llamar a mamá a las 5"). Null si no queda título.
+ */
+fun spokenTask(text: String, today: LocalDate, fallback: LocalDate): Pair<String, LocalDate>? {
+    val scanner = Scanner(text.trim().trim('.', '!', '¡'))
+    scanner.take(CREATE_VERB)
+    val date = scanner.takeDate(today, past = false) ?: fallback
+    val title = scanner.rest().toSentenceCase()
+    return if (title.isBlank()) null else title to date
+}
+
+/** Lo que se crea al hablarle al micro de Inicio: un evento si se dijo hora o lugar, si no una tarea. */
+sealed interface SpokenItem {
+    val title: String
+    val date: LocalDate
+
+    data class Task(override val title: String, override val date: LocalDate) : SpokenItem
+
+    /** Sin hora dicha (solo el lugar) es de todo el día: 00:00–00:00 ese día. */
+    data class Event(
+        override val title: String,
+        override val date: LocalDate,
+        val start: LocalTime,
+        val endDate: LocalDate,
+        val end: LocalTime,
+        val location: String?,
+        val category: String
+    ) : SpokenItem {
+        val isAllDay: Boolean get() = start == LocalTime.MIDNIGHT && end == LocalTime.MIDNIGHT
+    }
+}
+
+/**
+ * El lugar dicho al final ("…en el gimnasio", "…en casa de Ana", "…en Mercadona"). Sin
+ * IGNORE_CASE: "en" seguido de una mayúscula es un sitio ("en Mercadona"), no "en serio".
+ */
+private val PLACE = Regex("""(?:^|\s)(?:[Ee]n|[Aa]l)\s+((?:[Cc]asa\s+de|[Ee]l|[Ll]a|[Ll]os|[Ll]as)\s+.+|\p{Lu}.*)$""")
+
+/**
+ * Lo que se dijo al micro de Inicio: con hora ("dentista mañana a las 5") o con lugar ("cena el
+ * viernes en casa de Ana") es un evento, con la categoría que diga el título y su aviso; con solo
+ * un título ("comprar pilas el viernes") es una tarea. Sin día dicho, va a [fallback] (el día que
+ * se mira). Null si no queda título.
+ */
+fun spokenItem(text: String, today: LocalDate, fallback: LocalDate): SpokenItem? {
+    val scanner = Scanner(text.trim().trim('.', '!', '¡'))
+    scanner.take(CREATE_VERB)
+    val time = scanner.takeTime()
+    val date = scanner.takeDate(today, past = false) ?: fallback
+    val place = scanner.take(PLACE)?.groupValues?.get(1)?.trim()?.trim(',', '.')?.takeIf { it.isNotBlank() }
+    val title = scanner.rest().toSentenceCase()
+    if (title.isBlank()) return null
+    if (time == null && place == null) return SpokenItem.Task(title, date)
+
+    val category = suggestEventCategory(title) ?: place?.let(::suggestEventCategory) ?: DEFAULT_EVENT_CATEGORY
+    val location = place?.toSentenceCase()
+    if (time == null) {
+        return SpokenItem.Event(title, date, LocalTime.MIDNIGHT, date, LocalTime.MIDNIGHT, location, category)
+    }
+    val start = date.atTime(time.first)
+    val end = time.second?.let { endTime -> date.atTime(endTime).let { if (it.isAfter(start)) it else it.plusDays(1) } }
+        ?: start.plusMinutes(DEFAULT_EVENT_MINUTES)
+    return SpokenItem.Event(title, date, time.first, end.toLocalDate(), end.toLocalTime(), location, category)
+}

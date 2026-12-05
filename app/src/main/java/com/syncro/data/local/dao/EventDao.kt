@@ -76,6 +76,10 @@ interface EventDao {
     @Query("SELECT * FROM events WHERE reminderMinutes IS NOT NULL AND isCompleted = 0 AND isDeleted = 0 AND date >= :fromEpoch")
     fun observeWithReminder(fromEpoch: Long): Flow<List<EventWithSubtasks>>
 
+    /** Los invitados de los últimos eventos compartidos, el más reciente primero (sugerencias del formulario). */
+    @Query("SELECT guests FROM events WHERE guests != '' AND isDeleted = 0 ORDER BY date DESC LIMIT :limit")
+    fun observeRecentGuests(limit: Int): Flow<List<String>>
+
     @Query("SELECT id FROM events WHERE seriesId = :seriesId AND date >= :fromEpoch AND isDeleted = 0")
     suspend fun getIdsInSeries(seriesId: String, fromEpoch: Long): List<String>
 
@@ -99,6 +103,7 @@ interface EventDao {
     /** Ver [TaskDao.markSynced]. */
     @Query(
         "UPDATE events SET remoteId = :remoteId, " +
+            "guestsChanged = CASE WHEN pendingChanges = :expectedPending THEN 0 ELSE guestsChanged END, " +
             "pendingChanges = CASE WHEN pendingChanges = :expectedPending THEN 0 ELSE pendingChanges END " +
             "WHERE id = :id"
     )

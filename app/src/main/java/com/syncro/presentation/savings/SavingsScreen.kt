@@ -213,7 +213,7 @@ fun SavingsContent(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.padding(bottom = 110.dp)) },
+
         floatingActionButton = { AddFab(onClick = { showAddSheet = true }, contentDescription = "Añadir movimiento") },
         floatingActionButtonPosition = FabPosition.End
     ) { padding ->
@@ -273,6 +273,9 @@ fun SavingsContent(
             }
         }
     }
+
+    // Los avisos arriba, como en Inicio
+    com.syncro.presentation.components.TopSnackbarHost(snackbarHostState)
 
     if (showAccounts && accounts != null) {
         AccountsSheet(

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.saveable.rememberSaveable
-import android.speech.RecognizerIntent
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.*
@@ -100,16 +99,7 @@ fun AssistantMainScreen(
 
     // Dictar: el reconocimiento de voz del móvil (sin red si tiene el idioma descargado). Lo dictado
     // se envía tal cual: lo que proponga el asistente hay que confirmarlo igualmente
-    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { viewModel.send(it) }
-    }
-    val startVoice: () -> Unit = {
-        try {
-            voiceLauncher.launch(voiceInputIntent())
-        } catch (e: ActivityNotFoundException) {
-            android.widget.Toast.makeText(context, "Este móvil no tiene dictado por voz", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
+    val startVoice = com.syncro.presentation.components.rememberVoiceInput("Por ejemplo: «mañana dentista a las 5»") { viewModel.send(it) }
     val focusInput = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(inputMode) {
         when (inputMode) {
@@ -182,13 +172,6 @@ fun AssistantMainScreen(
 /** Cómo se abre el chat desde fuera (widget, aviso): escribiendo o dictando. */
 enum class AssistantInputMode { TYPE, VOICE }
 
-/** El dictado del sistema en español, preferiblemente sin red. */
-private fun voiceInputIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-    putExtra(RecognizerIntent.EXTRA_PROMPT, "Dime qué apunto o qué quieres saber")
-}
 
 /** Chat al estilo WhatsApp: el asistente a la izquierda, el usuario a la derecha y opciones para contestar. */
 @Composable

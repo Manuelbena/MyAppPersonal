@@ -1,5 +1,8 @@
 package com.syncro.presentation.home.components
 
+import com.syncro.presentation.components.rememberVoiceInput
+import com.syncro.domain.model.spokenTask
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -72,6 +75,13 @@ fun QuickTaskContent(
     var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(initialDate) }
     var showDatePicker by remember { mutableStateOf(false) }
+    // Hablando: la taza pregunta "¿En qué te ayudo?"; lo dicho rellena el título y, si se dice, el día
+    val startVoice = rememberVoiceInput("Dime la tarea y, si quieres, el día") { text ->
+        spokenTask(text, today, fallback = date)?.let { (spokenTitle, spokenDate) ->
+            title = spokenTitle
+            date = spokenDate
+        }
+    }
 
     // Las tareas no tienen categoría: siempre el verde de la tarjeta "Tareas" de Inicio
     val accent = Emerald500
@@ -129,6 +139,11 @@ fun QuickTaskContent(
                 textStyle = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold, fontSize = 26.sp),
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 singleLine = true,
+                trailingIcon = {
+                    IconButton(onClick = startVoice) {
+                        Icon(Icons.Rounded.Mic, contentDescription = "Dictar la tarea", tint = accent)
+                    }
+                },
                 colors = transparentTextFieldColors(),
                 modifier = Modifier
                     .fillMaxWidth()

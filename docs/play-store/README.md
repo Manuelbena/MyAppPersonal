@@ -38,6 +38,7 @@ Lo que el código hace hoy:
 | --- | --- | --- | --- |
 | Nombre, correo y foto de Google | Sí (inicio de sesión) | Google | Gestión de la cuenta |
 | Eventos de Calendar (título, horas, descripción, ubicación) | Sí | Google Calendar (tu cuenta) | Funcionalidad |
+| Invitados de un evento compartido (correo; nombre y respuesta si Google los da) | Sí | Google Calendar (`attendees`; Google manda la invitación) | Funcionalidad (compartir eventos) |
 | Tareas de Google Tasks (título, notas, fecha, hecha) | Sí | Google Tasks (tu cuenta) | Funcionalidad |
 | Notas, ingresos, gastos, presupuestos, cuentas de ahorro, repeticiones, avisos, ajustes, chat del asistente | **No** | Solo en el móvil | — |
 | Si hay versión nueva (librería In-App Updates de Google Play) | La consulta la hace Google Play en el móvil; sin datos del usuario | Google Play | Avisar en el chat de que hay actualización |
@@ -52,7 +53,8 @@ Respuestas recomendadas:
 - **Información personal → Nombre y Correo electrónico**: recogidos, no compartidos, obligatorios,
   finalidad *Funcionalidad de la app* y *Gestión de la cuenta*.
 - **Calendario → Eventos del calendario**: recogidos, no compartidos, obligatorios, finalidad
-  *Funcionalidad de la app*.
+  *Funcionalidad de la app*. Incluye los invitados de los eventos compartidos (correos de terceros
+  que el usuario elige; van a su propio Google Calendar, que les manda la invitación).
 - **Actividad en apps / Otro contenido generado por el usuario** (las tareas de Google Tasks):
   igual que los eventos.
 - **Información financiera: NO declarar como recogida**: ingresos y gastos no salen del móvil.
@@ -77,7 +79,8 @@ Respuestas recomendadas:
   funcionó). Google indica en su documentación de ML Kit cómo declararlo en Data safety; normalmente
   como *Información y rendimiento de la app → Diagnóstico*, recogido, no compartido, para
   *Analíticas* del propio SDK. Revísalo con la guía actual de ML Kit antes de publicar.
-- **Dictado por voz**: la app abre el dictado del sistema (`RecognizerIntent`) y solo recibe el
+- **Dictado por voz**: con el permiso `RECORD_AUDIO` la app usa `SpeechRecognizer` (la taza que
+  escucha) y, sin él, el dictado del sistema (`RecognizerIntent`); en los dos casos solo recibe el
   texto; el audio lo trata el servicio de voz del móvil, no la app, así que no se declara como
   recogido por Syncro.
 

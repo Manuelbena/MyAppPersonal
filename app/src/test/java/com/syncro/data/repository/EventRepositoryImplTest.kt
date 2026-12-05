@@ -246,6 +246,64 @@ class EventRepositoryImplTest {
 
     // endregion
 
+    // region Invitados
+
+    private val laura = com.syncro.domain.model.EventGuest(
+        "laura@gmail.com", "Laura", com.syncro.domain.model.GuestResponse.ACCEPTED
+    )
+
+    @Test
+    fun `los invitados se guardan y se leen con su nombre y respuesta`() = runTest {
+        val id = save(anEvent().copy(guests = listOf(laura)))
+
+        assertEquals(listOf(laura), repository.getEventById(id)!!.guests)
+    }
+
+    @Test
+    fun `cambiar los invitados marca que hay que mandarlos a Google`() = runTest {
+        val event = anEvent(id = "e1")
+        save(event)
+        dao.markSynced("e1", "g-1", dao.getEventById("e1")!!.pendingChanges)
+        assertFalse(dao.getEventById("e1")!!.guestsChanged)
+
+        save(event.copy(guests = listOf(laura)))
+
+        assertTrue(dao.getEventById("e1")!!.guestsChanged)
+    }
+
+    @Test
+    fun `editar otra cosa o solo la respuesta no marca los invitados`() = runTest {
+        val event = anEvent(id = "e1").copy(guests = listOf(laura))
+        save(event)
+        dao.markSynced("e1", "g-1", dao.getEventById("e1")!!.pendingChanges)
+
+        save(event.copy(title = "Otro título", guests = listOf(laura.copy(response = com.syncro.domain.model.GuestResponse.DECLINED))))
+
+        assertFalse(dao.getEventById("e1")!!.guestsChanged)
+    }
+
+    @Test
+    fun `los invitados cambiados siguen marcados hasta que se suben aunque se edite otra vez`() = runTest {
+        val event = anEvent(id = "e1")
+        save(event)
+        save(event.copy(guests = listOf(laura)))
+        save(event.copy(title = "Otra vez", guests = listOf(laura)))
+
+        assertTrue(dao.getEventById("e1")!!.guestsChanged)
+    }
+
+    @Test
+    fun `las listas de invitados recientes no incluyen eventos sin compartir ni borrados`() = runTest {
+        save(anEvent(id = "e1").copy(guests = listOf(laura)))
+        save(anEvent(id = "e2"))
+        save(anEvent(id = "e3").copy(guests = listOf(laura.copy(email = "ana@mail.es"))))
+        dao.markEventDeleted("e3")
+
+        assertEquals(listOf(listOf(laura)), repository.observeRecentGuestLists().first())
+    }
+
+    // endregion
+
     private suspend fun save(event: SyncroItem.Event): String {
         repository.insertEvent(event)
         return event.id

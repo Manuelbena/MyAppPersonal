@@ -4,7 +4,13 @@ import android.content.Intent
 import com.google.android.gms.auth.UserRecoverableAuthException
 import com.google.api.client.googleapis.extensions.android.gms.auth.UserRecoverableAuthIOException
 import com.syncro.domain.model.GoogleService
+import com.google.api.services.calendar.model.Event
+import com.google.api.services.calendar.model.EventAttendee
 import com.syncro.data.local.SyncroDatabase
+import com.syncro.data.local.decodeGuests
+import com.syncro.data.local.encodeGuests
+import com.syncro.domain.model.EventGuest
+import com.syncro.domain.model.GuestResponse
 import com.syncro.data.local.dao.EventDao
 import com.syncro.data.local.dao.TaskDao
 import com.syncro.data.local.entity.SubtaskEntity
@@ -849,6 +855,151 @@ class GoogleSyncRepositoryImplTest {
         assertEquals(setOf(GoogleService.TASKS), repository.observeMissingAccess().first())
         assertEquals(1, taskDao.getTaskById("t1")!!.pendingChanges)
         assertEquals(1, repository.observePendingChangesCount().first())
+    }
+
+    // endregion
+
+    // region Eventos compartidos (invitados)
+
+    private val laura = EventGuest("laura@gmail.com", "Laura", GuestResponse.ACCEPTED)
+
+    private fun sharedEntity(guests: List<EventGuest>, remoteId: String? = null, guestsChanged: Boolean = false) =
+        aSyncedEventEntity(id = "e1", remoteId = remoteId, pendingChanges = 1)
+            .copy(guests = encodeGuests(guests), guestsChanged = guestsChanged)
+
+    @Test
+    fun `un evento compartido nuevo se crea con sus invitados y Google les manda la invitacion`() = runTest {
+        eventDao.insertEvent(sharedEntity(listOf(laura)))
+
+        assertTrue(repository.pushEvent("e1").isSuccess)
+
+        val remote = google.events.values.single()
+        assertEquals(listOf("laura@gmail.com"), remote.attendees.map { it.email })
+        assertEquals("accepted", remote.attendees.single().responseStatus)
+        assertEquals(true, remote.guestsCanModify)
+        assertEquals(listOf("insert(${remote.id})"), google.guestNotifications)
+    }
+
+    @Test
+    fun `un evento sin invitados se crea sin invitados ni correo`() = runTest {
+        eventDao.insertEvent(aSyncedEventEntity(id = "e1", remoteId = null, pendingChanges = 1))
+
+        repository.pushEvent("e1")
+
+        assertNull(google.events.values.single().attendees)
+        assertTrue(google.guestNotifications.isEmpty())
+    }
+
+    // Si se mandara siempre la lista, pisaría a quien se añadió desde Google Calendar
+    @Test
+    fun `editar un evento compartido sin tocar los invitados no los manda ni avisa`() = runTest {
+        google.addEvent(
+            timedEvent("g-1", "Cena", DAY, at("21:00"), at("23:00"))
+                .setAttendees(arrayListOf(EventAttendee().setEmail("laura@gmail.com"), EventAttendee().setEmail("ana@mail.es")))
+        )
+        eventDao.insertEvent(sharedEntity(listOf(laura), remoteId = "g-1", guestsChanged = false))
+
+        assertTrue(repository.pushEvent("e1").isSuccess)
+
+        assertEquals(2, google.events.getValue("g-1").attendees.size)
+        assertTrue(google.guestNotifications.isEmpty())
+    }
+
+    @Test
+    fun `cambiar los invitados los manda, avisa y deja de estar marcado al subirse`() = runTest {
+        google.addEvent(timedEvent("g-1", "Cena", DAY, at("21:00"), at("23:00")))
+        val ana = EventGuest("ana@mail.es")
+        eventDao.insertEvent(sharedEntity(listOf(laura, ana), remoteId = "g-1", guestsChanged = true))
+
+        assertTrue(repository.pushEvent("e1").isSuccess)
+
+        assertEquals(listOf("laura@gmail.com", "ana@mail.es"), google.events.getValue("g-1").attendees.map { it.email })
+        assertEquals(listOf("patch(g-1)"), google.guestNotifications)
+        assertFalse(eventDao.getEventById("e1")!!.guestsChanged)
+    }
+
+    @Test
+    fun `en un evento al que nos invitaron nunca se mandan los invitados ni se avisa`() = runTest {
+        google.addEvent(timedEvent("g-1", "Reunión", DAY, at("09:00"), at("10:00")))
+        val boss = EventGuest("jefa@empresa.com", response = GuestResponse.ACCEPTED, isOrganizer = true)
+        eventDao.insertEvent(sharedEntity(listOf(boss), remoteId = "g-1", guestsChanged = true))
+
+        assertTrue(repository.pushEvent("e1").isSuccess)
+
+        assertNull(google.events.getValue("g-1").attendees)
+        assertTrue(google.guestNotifications.isEmpty())
+    }
+
+    @Test
+    fun `borrar un evento compartido nuestro avisa a los invitados de que se cancela`() = runTest {
+        google.addEvent(timedEvent("g-1", "Cena", DAY, at("21:00"), at("23:00")))
+        eventDao.insertEvent(sharedEntity(listOf(laura), remoteId = "g-1"))
+
+        eventDao.markEventDeleted("e1")
+        assertTrue(repository.pushEvent("e1").isSuccess)
+
+        assertEquals(listOf("delete(g-1)"), google.guestNotifications)
+    }
+
+    @Test
+    fun `borrar un evento al que nos invitaron no avisa a nadie`() = runTest {
+        google.addEvent(timedEvent("g-1", "Reunión", DAY, at("09:00"), at("10:00")))
+        eventDao.insertEvent(sharedEntity(listOf(EventGuest("jefa@empresa.com", isOrganizer = true)), remoteId = "g-1"))
+
+        eventDao.markEventDeleted("e1")
+        repository.pushEvent("e1")
+
+        assertTrue(google.guestNotifications.isEmpty())
+    }
+
+    @Test
+    fun `al descargar se guardan los invitados sin uno mismo, salas ni calendarios`() = runTest {
+        google.addEvent(
+            timedEvent("g-1", "Cena", DAY, at("21:00"), at("23:00")).setAttendees(
+                arrayListOf(
+                    EventAttendee().setEmail("yo@gmail.com").setSelf(true).setResponseStatus("accepted"),
+                    EventAttendee().setEmail("Laura@Gmail.com").setDisplayName("Laura").setResponseStatus("accepted"),
+                    EventAttendee().setEmail("ana@mail.es").setResponseStatus("tentative"),
+                    EventAttendee().setEmail("sala-3@resource.calendar.google.com").setResource(true),
+                    EventAttendee().setEmail("abc@group.calendar.google.com")
+                )
+            )
+        )
+
+        repository.syncCalendar(DAY)
+
+        val guests = decodeGuests(eventDao.getEventByRemoteId("g-1")!!.guests)
+        assertEquals(
+            listOf(laura, EventGuest("ana@mail.es", response = GuestResponse.MAYBE)),
+            guests
+        )
+    }
+
+    @Test
+    fun `un evento al que nos invitaron llega con quien lo organiza`() = runTest {
+        google.addEvent(
+            timedEvent("g-1", "Reunión", DAY, at("09:00"), at("10:00"))
+                .setOrganizer(Event.Organizer().setEmail("jefa@empresa.com").setDisplayName("Marta"))
+                .setAttendees(arrayListOf(EventAttendee().setEmail("yo@gmail.com").setSelf(true)))
+        )
+
+        val result = repository.syncCalendar(DAY)
+        assertTrue(result.exceptionOrNull()?.stackTraceToString(), result.isSuccess)
+
+        val guests = decodeGuests(eventDao.getEventByRemoteId("g-1")!!.guests)
+        assertEquals(listOf(EventGuest("jefa@empresa.com", "Marta", GuestResponse.ACCEPTED, isOrganizer = true)), guests)
+    }
+
+    @Test
+    fun `un evento que creo Gmail no cuenta como compartido`() = runTest {
+        google.addEvent(
+            timedEvent("g-1", "Vuelo a Roma", DAY, at("09:00"), at("11:00"))
+                .setOrganizer(Event.Organizer().setEmail("unknownorganizer@calendar.google.com"))
+        )
+
+        repository.syncCalendar(DAY)
+
+        assertEquals("", eventDao.getEventByRemoteId("g-1")!!.guests)
     }
 
     // endregion

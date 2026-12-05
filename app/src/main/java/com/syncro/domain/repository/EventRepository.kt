@@ -1,5 +1,6 @@
 package com.syncro.domain.repository
 
+import com.syncro.domain.model.EventGuest
 import com.syncro.domain.model.SyncroItem
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDate
@@ -22,4 +23,6 @@ interface EventRepository {
     suspend fun getEventIdsInSeries(seriesId: String, from: LocalDate): List<String>
     /** Los que tienen aviso y aún pueden sonar: sin completar, sin borrar, que empiezan desde [from]. */
     fun observeEventsWithReminder(from: LocalDate): Flow<List<SyncroItem.Event>>
+    /** Las listas de invitados de los últimos eventos compartidos, la más reciente primero. */
+    fun observeRecentGuestLists(): Flow<List<List<EventGuest>>>
 }

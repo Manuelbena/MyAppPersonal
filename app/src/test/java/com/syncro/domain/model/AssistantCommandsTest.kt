@@ -138,4 +138,35 @@ class AssistantCommandsTest {
         assertTrue(parse("Tengo que pagar 50 € de la luz") is CreateTask)
         assertTrue(parse("Recuérdame devolver 20 euros a Ana") is CreateTask)
     }
+
+    @Test
+    fun `una tarea dicha en voz alta lleva su dia o el que se esta mirando`() {
+        val viewing = DAY.plusDays(3)
+
+        assertEquals("Comprar pilas" to LocalDate.of(2026, 10, 2), spokenTask("comprar pilas el viernes", DAY, viewing))
+        assertEquals("Llamar al seguro" to DAY.plusDays(1), spokenTask("Recuérdame llamar al seguro mañana", DAY, viewing))
+        assertEquals("Regar las plantas" to viewing, spokenTask("regar las plantas", DAY, viewing))
+        // Las tareas solo tienen día: la hora se queda en el título
+        assertEquals("Llamar a mamá a las 5" to viewing, spokenTask("llamar a mamá a las 5", DAY, viewing))
+        assertEquals(null, spokenTask("mañana", DAY, viewing))
+    }
+
+    @Test
+    fun `al micro de Inicio con hora o lugar es un evento, con solo un titulo una tarea`() {
+        val viewing = DAY.plusDays(3)
+
+        assertEquals(SpokenItem.Task("Comprar pilas", LocalDate.of(2026, 10, 2)), spokenItem("comprar pilas el viernes", DAY, viewing))
+        assertEquals(
+            SpokenItem.Event("Dentista", DAY.plusDays(1), at("17:00"), DAY.plusDays(1), at("18:00"), null, "Salud"),
+            spokenItem("dentista mañana a las 5", DAY, viewing)
+        )
+        // Solo el lugar: de todo el día, en el día que se mira
+        assertEquals(
+            SpokenItem.Event("Cena", viewing, java.time.LocalTime.MIDNIGHT, viewing, java.time.LocalTime.MIDNIGHT, "Casa de Ana", "Ocio"),
+            spokenItem("cena en casa de Ana", DAY, viewing)
+        )
+        assertEquals("Mercadona", (spokenItem("compra semanal en Mercadona a las 7", DAY, viewing) as SpokenItem.Event).location)
+        // "en" sin un sitio detrás no es un lugar
+        assertTrue(spokenItem("terminar el libro en serio", DAY, viewing) is SpokenItem.Task)
+    }
 }

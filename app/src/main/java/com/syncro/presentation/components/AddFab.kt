@@ -1,5 +1,6 @@
 package com.syncro.presentation.components
 
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,27 @@ fun AddFab(onClick: () -> Unit, contentDescription: String = "Añadir") {
             imageVector = Icons.Default.Add,
             contentDescription = contentDescription,
             modifier = Modifier.size(32.dp)
+        )
+    }
+}
+
+/**
+ * El micro de Inicio, encima del "+": sale la taza preguntando "¿En qué te ayudo?" y lo que se
+ * diga se apunta (evento si lleva hora o lugar, tarea si no).
+ */
+@Composable
+fun VoiceFab(onClick: () -> Unit) {
+    FloatingActionButton(
+        onClick = onClick,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier.size(48.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Mic,
+            contentDescription = "Hablar para crear un evento o una tarea",
+            modifier = Modifier.size(24.dp)
         )
     }
 }

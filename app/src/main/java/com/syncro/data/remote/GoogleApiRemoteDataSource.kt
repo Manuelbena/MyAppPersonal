@@ -73,17 +73,26 @@ class GoogleApiRemoteDataSource @Inject constructor(
         return events
     }
 
-    override suspend fun insertEvent(event: Event): Event =
-        calendarService().events().insert(PRIMARY_CALENDAR, event).execute()
+    override suspend fun insertEvent(event: Event, notifyGuests: Boolean): Event =
+        calendarService().events().insert(PRIMARY_CALENDAR, event)
+            .setSendUpdates(sendUpdates(notifyGuests))
+            .execute()
 
-    override suspend fun patchEvent(eventId: String, event: Event) {
-        // Patch y no update: conserva en Google lo que la app no gestiona (invitados, avisos…)
-        calendarService().events().patch(PRIMARY_CALENDAR, eventId, event).execute()
+    override suspend fun patchEvent(eventId: String, event: Event, notifyGuests: Boolean) {
+        // Patch y no update: conserva en Google lo que la app no manda (invitados sin cambios, avisos…)
+        calendarService().events().patch(PRIMARY_CALENDAR, eventId, event)
+            .setSendUpdates(sendUpdates(notifyGuests))
+            .execute()
     }
 
-    override suspend fun deleteEvent(eventId: String) {
-        calendarService().events().delete(PRIMARY_CALENDAR, eventId).execute()
+    override suspend fun deleteEvent(eventId: String, notifyGuests: Boolean) {
+        calendarService().events().delete(PRIMARY_CALENDAR, eventId)
+            .setSendUpdates(sendUpdates(notifyGuests))
+            .execute()
     }
+
+    // "none": los calendarios de los invitados se actualizan igual, pero sin un correo por cada retoque
+    private fun sendUpdates(notifyGuests: Boolean) = if (notifyGuests) "all" else "none"
 
     private suspend fun credentialFor(scope: String): GoogleAccountCredential {
         val email = userDao.getUser().first()?.email ?: throw IllegalStateException("No user logged in")

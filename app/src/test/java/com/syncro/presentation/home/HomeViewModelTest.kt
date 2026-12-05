@@ -752,6 +752,48 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `con hora o lugar el micro crea un evento y se puede deshacer`() = runTest {
+        val viewModel = createViewModel()
+        val effects = collectEffects(viewModel)
+
+        viewModel.addByVoice("dentista mañana a las 5")
+        viewModel.addByVoice("cena con Ana el viernes en casa de Ana")
+
+        val dentist = events.events.value.values.single { it.title == "Dentista" }
+        assertEquals(at("17:00"), dentist.startTime)
+        assertEquals("Salud", dentist.categoryText)
+        assertTrue(dentist.reminderMinutes != null)
+        val dinner = events.events.value.values.single { it.title == "Cena con Ana" }
+        assertTrue(dinner.isAllDay)
+        assertEquals("Casa de Ana", dinner.location)
+        assertTrue(tasks.tasks.value.isEmpty())
+        assertEquals(HomeEffect.OfferUndo("Evento «Dentista» mañana a las 17:00 creado", HomeUndo.CreatedEvent(dentist.id)), effects.first())
+
+        viewModel.undo(HomeUndo.CreatedEvent(dentist.id))
+
+        assertEquals(null, events.getEventById(dentist.id))
+    }
+
+    @Test
+    fun `con solo un titulo el micro apunta una tarea en su dia y se puede deshacer`() = runTest {
+        val viewModel = createViewModel()
+        val effects = collectEffects(viewModel)
+
+        viewModel.addByVoice("comprar pilas el viernes")
+
+        val task = tasks.tasks.value.values.single()
+        assertEquals("Comprar pilas", task.title)
+        assertEquals(java.time.LocalDate.of(2026, 10, 2), task.date)
+        val undo = HomeUndo.CreatedTask(task.id)
+        assertEquals(listOf(HomeEffect.OfferUndo("Tarea «Comprar pilas» apuntada el viernes 2 de octubre", undo)), effects)
+
+        viewModel.undo(undo)
+
+        assertTrue(viewModel.uiState.value.timelineItems.none { it is SyncroItem.Task && it.id == task.id })
+        assertEquals(null, tasks.getTaskById(task.id))
+    }
+
+    @Test
     fun `arrastrar un evento a otra hora lo mueve, lo sube y se puede deshacer`() = runTest {
         events.insertEvent(anEvent(id = "e", date = DAY, startTime = at("10:00"), endTime = at("11:00")))
         val viewModel = createViewModel()

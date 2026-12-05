@@ -131,11 +131,23 @@ val MIGRATION_19_20 = object : Migration(19, 20) {
 }
 
 /**
+ * Eventos compartidos: los invitados de cada evento y de cada serie (ninguno en los que ya había) y
+ * la marca de que hay que mandarlos a Google.
+ */
+val MIGRATION_20_21 = object : Migration(20, 21) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE events ADD COLUMN guests TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE events ADD COLUMN guestsChanged INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE repeat_series ADD COLUMN guests TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+/**
  * Todas las migraciones, en orden. AppModule y los tests las registran desde aquí: una migración
  * nueva se añade a esta lista y no puede olvidarse en uno de los dos sitios.
  */
 val ALL_MIGRATIONS = arrayOf(
     MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12,
     MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18,
-    MIGRATION_18_19, MIGRATION_19_20
+    MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21
 )

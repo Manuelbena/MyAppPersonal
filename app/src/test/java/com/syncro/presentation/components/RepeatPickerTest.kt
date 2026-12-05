@@ -127,7 +127,7 @@ class RepeatPickerTest {
             AddEventContent(
                 eventToEdit = event,
                 onDismiss = {},
-                onSave = { _, _, _, _, _, _, _, _, _, _, _, repeat, scope, _ ->
+                onSave = { _, _, _, _, _, _, _, _, _, _, _, repeat, scope, _, _ ->
                     savedRepeat = repeat
                     savedScope = scope
                 }

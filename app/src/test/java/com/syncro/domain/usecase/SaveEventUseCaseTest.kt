@@ -2,6 +2,9 @@ package com.syncro.domain.usecase
 
 import com.syncro.domain.model.ArgbColor
 import com.syncro.domain.model.BlankTitleException
+import com.syncro.domain.model.EventGuest
+import com.syncro.domain.model.GuestResponse
+import com.syncro.domain.model.InvalidGuestEmailException
 import com.syncro.domain.model.InvalidEventTimeRangeException
 import com.syncro.domain.model.Priority
 import com.syncro.domain.model.Subtask
@@ -203,6 +206,61 @@ class SaveEventUseCaseTest {
         assertEquals(1, events.events.value.size)
     }
 
+    // region Invitados (eventos compartidos)
+
+    @Test
+    fun `los invitados se guardan normalizados, sin repetidos y pendientes de contestar`() = runTest {
+        save(title = "Cena", guests = listOf(" Laura@Gmail.com ", "laura@gmail.com", "", "ana@mail.es"))
+
+        val guests = events.events.value.values.single().guests
+        assertEquals(listOf("laura@gmail.com", "ana@mail.es"), guests.map { it.email })
+        assertTrue(guests.all { it.response == GuestResponse.PENDING })
+    }
+
+    @Test
+    fun `un correo de invitado invalido no guarda nada`() = runTest {
+        val result = save(title = "Cena", guests = listOf("laura@gmail.com", "laura"))
+
+        assertRejected(result, InvalidGuestEmailException::class.java)
+    }
+
+    @Test
+    fun `al editar sin decir nada de invitados se conservan los que habia`() = runTest {
+        val shared = anEvent(id = "e1").copy(guests = listOf(EventGuest("laura@gmail.com", response = GuestResponse.ACCEPTED)))
+        events.insertEvent(shared)
+
+        save(id = "e1", title = "Cena movida", guests = null)
+
+        assertEquals(shared.guests, events.events.value.getValue("e1").guests)
+    }
+
+    @Test
+    fun `al editar los invitados quien ya estaba conserva su respuesta`() = runTest {
+        events.insertEvent(
+            anEvent(id = "e1").copy(guests = listOf(EventGuest("laura@gmail.com", "Laura", GuestResponse.ACCEPTED)))
+        )
+
+        save(id = "e1", guests = listOf("laura@gmail.com", "ana@mail.es"))
+
+        val guests = events.events.value.getValue("e1").guests
+        assertEquals(EventGuest("laura@gmail.com", "Laura", GuestResponse.ACCEPTED), guests[0])
+        assertEquals(EventGuest("ana@mail.es"), guests[1])
+    }
+
+    @Test
+    fun `en un evento al que nos invitaron no se cambian los invitados`() = runTest {
+        val invited = anEvent(id = "e1").copy(
+            guests = listOf(EventGuest("jefa@empresa.com", response = GuestResponse.ACCEPTED, isOrganizer = true))
+        )
+        events.insertEvent(invited)
+
+        save(id = "e1", guests = emptyList())
+
+        assertEquals(invited.guests, events.events.value.getValue("e1").guests)
+    }
+
+    // endregion
+
     private suspend fun save(
         id: String? = null,
         title: String = "Evento",
@@ -212,7 +270,8 @@ class SaveEventUseCaseTest {
         endTime: LocalTime = at("11:00"),
         endDate: LocalDate = date,
         priority: Priority? = Priority.MEDIUM,
-        subtasks: List<String> = emptyList()
+        subtasks: List<String> = emptyList(),
+        guests: List<String>? = null
     ) = saveEvent(
         id = id,
         title = title,
@@ -225,7 +284,8 @@ class SaveEventUseCaseTest {
         categoryText = "Trabajo",
         categoryColor = ArgbColor(0xFF6366F1),
         priority = priority,
-        subtasks = subtasks
+        subtasks = subtasks,
+        guests = guests
     )
 
     private fun assertRejected(result: Result<Unit>, expected: Class<out Throwable>) {

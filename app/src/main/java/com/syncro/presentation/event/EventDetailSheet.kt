@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.startDateTime
 import com.syncro.domain.model.isWorkout
+import com.syncro.domain.model.isShared
+import com.syncro.domain.model.organizer
 import androidx.compose.ui.text.font.FontWeight
 import java.time.LocalDate
 import com.syncro.presentation.components.*
@@ -98,6 +100,7 @@ fun EventDetailContent(
                 Pill(categoryIcon(event.categoryText), event.categoryText, event.categoryColor.toColor())
                 event.priority?.let { Pill(Icons.Rounded.Flag, it.label, it.color) }
                 event.repeat?.let { Pill(Icons.Rounded.Repeat, it.shortLabel, event.categoryColor.toColor()) }
+                if (event.isShared) Pill(Icons.Rounded.Group, "Compartido", event.categoryColor.toColor())
                 if (event.isCompleted) Pill(Icons.Rounded.CheckCircle, "Completado", Emerald500)
             },
             actions = {
@@ -147,6 +150,19 @@ fun EventDetailContent(
                 }
             }
 
+            if (event.isShared) {
+                Column {
+                    SectionTitle(Icons.Rounded.Group, "Compartido", trailing = sharedWithText(event.guests).removePrefix("Con "))
+                    DetailCard {
+                        // Quien organiza primero (si nos invitaron), luego el resto
+                        event.guests.sortedByDescending { it.isOrganizer }.forEachIndexed { index, guest ->
+                            if (index > 0) InfoDivider()
+                            GuestRow(guest, accent)
+                        }
+                    }
+                }
+            }
+
             if (!event.description.isNullOrBlank()) {
                 Column {
                     SectionTitle(Icons.AutoMirrored.Rounded.Notes, "Descripción")
@@ -179,13 +195,24 @@ fun EventDetailContent(
             DeleteItemButton(
                 label = "Eliminar evento",
                 confirmTitle = "¿Eliminar este evento?",
-                warning = deleteWarning(isSynced = event.remoteId != null, googleService = "Google Calendar"),
+                warning = deleteWarning(isSynced = event.remoteId != null, googleService = "Google Calendar") +
+                    sharedDeleteNote(event),
                 onDelete = onDelete,
                 onDeleteFollowing = onDeleteFollowing.takeIf { event.repeat != null },
                 feminine = false
             )
         }
     }
+}
+
+/**
+ * Lo que pasa con los invitados al borrar: si es nuestro, Google les avisa de que se cancela; si nos
+ * invitaron, solo desaparece de nuestro calendario.
+ */
+internal fun sharedDeleteNote(event: SyncroItem.Event): String = when {
+    !event.isShared || event.remoteId == null -> ""
+    event.organizer != null -> " Solo se quita de tu calendario: ${event.organizer?.displayName} lo seguirá teniendo."
+    else -> " Google avisará de que se cancela: ${sharedWithText(event.guests).replaceFirstChar { it.lowercase() }}."
 }
 
 // region Textos de fecha y duración

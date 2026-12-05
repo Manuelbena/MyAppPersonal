@@ -39,6 +39,8 @@ import com.syncro.domain.model.defaultReminderFor
 import com.syncro.domain.model.suggestedSubtasksFor
 import com.syncro.domain.model.SPORT_CATEGORY
 import com.syncro.domain.model.SyncroItem
+import com.syncro.domain.model.EventGuest
+import com.syncro.domain.model.canEditGuests
 import com.syncro.domain.model.isValidEventRange
 import com.syncro.presentation.components.DetailCard
 import com.syncro.presentation.components.InfoDivider
@@ -72,8 +74,10 @@ fun AddEventScreen(
     // Evento nuevo con el título ya escrito ("Gimnasio" desde "Entrenar" en un hueco); la categoría sale de él
     initialTitle: String? = null,
     onDismiss: () -> Unit,
-    viewModel: com.syncro.presentation.home.HomeViewModel = hiltViewModel()
+    viewModel: com.syncro.presentation.home.HomeViewModel = hiltViewModel(),
+    guestsViewModel: GuestSuggestionsViewModel = hiltViewModel()
 ) {
+    val guestSuggestions by guestsViewModel.suggestions.collectAsState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -90,7 +94,8 @@ fun AddEventScreen(
             initialRange = initialRange,
             initialTitle = initialTitle,
             onDismiss = onDismiss,
-            onSave = { title, desc, loc, date, endDate, start, end, catText, catCol, priority, subs, repeat, scope, reminder ->
+            guestSuggestions = guestSuggestions,
+            onSave = { title, desc, loc, date, endDate, start, end, catText, catCol, priority, subs, repeat, scope, reminder, guests ->
                 viewModel.saveDetailedEvent(
                     id = eventToEdit?.id,
                     title = title,
@@ -106,7 +111,8 @@ fun AddEventScreen(
                     subtasks = subs,
                     repeat = repeat,
                     scope = scope,
-                    reminderMinutes = reminder
+                    reminderMinutes = reminder,
+                    guests = guests
                 )
                 onDismiss()
             }
@@ -142,7 +148,9 @@ fun AddEventContent(
     initialRange: ClosedRange<LocalDateTime>? = null,
     initialTitle: String? = null,
     onDismiss: () -> Unit,
-    onSave: (String, String?, String?, LocalDate, LocalDate, LocalTime, LocalTime, String, Color, Priority?, List<String>, Recurrence?, RepeatScope, Int?) -> Unit
+    // A quién se suele invitar (chips de "Compartir con")
+    guestSuggestions: List<String> = emptyList(),
+    onSave: (String, String?, String?, LocalDate, LocalDate, LocalTime, LocalTime, String, Color, Priority?, List<String>, Recurrence?, RepeatScope, Int?, List<String>) -> Unit
 ) {
     var title by remember { mutableStateOf(eventToEdit?.title ?: initialTitle.orEmpty()) }
     var description by remember { mutableStateOf(eventToEdit?.description ?: "") }
@@ -212,6 +220,10 @@ fun AddEventContent(
     var manualReminder by remember { mutableStateOf(eventToEdit?.reminderMinutes) }
     val reminderMinutes = if (reminderChosenByHand) manualReminder else defaultReminderFor(selectedCategory, isAllDay)
 
+    // Compartir con: invitados de Google Calendar. En uno al que nos invitaron solo se miran
+    val guests = remember { mutableStateListOf(*eventToEdit?.guests.orEmpty().toTypedArray()) }
+    val guestsEditable = eventToEdit?.canEditGuests ?: true
+
     // "Todo el día" se guarda como 00:00–00:00: así lo entienden el resto de la app y la sync con Google
     val effectiveStartTime = if (isAllDay) LocalTime.MIDNIGHT else startTime
     val effectiveEndTime = if (isAllDay) LocalTime.MIDNIGHT else endTime
@@ -243,7 +255,8 @@ fun AddEventContent(
         subtasks.toList(),
         repeat,
         scope,
-        reminderMinutes
+        reminderMinutes,
+        guests.map { it.email }
     )
 
     fun onSaveClick() {
@@ -556,6 +569,31 @@ fun AddEventContent(
                         }
                     }
                 }
+            }
+
+            // Compartir con: Google manda la invitación y el evento sale en su calendario
+            Column {
+                SectionTitle(Icons.Rounded.Group, "Compartir con", trailing = guests.size.takeIf { it > 0 }?.toString())
+                DetailCard {
+                    GuestsPicker(
+                        guests = guests,
+                        suggestions = guestSuggestions,
+                        editable = guestsEditable,
+                        accent = accent,
+                        onAdd = { email -> if (guests.none { it.email == email }) guests.add(EventGuest(email)) },
+                        onRemove = { email -> guests.removeAll { it.email == email } }
+                    )
+                }
+                Text(
+                    when {
+                        !guestsEditable -> "Solo quien organiza el evento puede cambiar los invitados"
+                        guests.isEmpty() -> "👥 Invita a tu pareja o a quien quieras: le llegará en su Google Calendar"
+                        else -> "👥 Le llegará la invitación de Google Calendar y también podrá cambiarlo"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
             }
 
             // Repetir: cada día, semana (con sus días), mes o año

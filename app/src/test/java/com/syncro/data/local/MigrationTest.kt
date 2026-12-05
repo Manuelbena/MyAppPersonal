@@ -223,6 +223,20 @@ class MigrationTest {
         assertEquals(0, db.workoutDao.countFinishedSessions())
     }
 
+    @Test
+    fun `migrar de la version 20 conserva los eventos sin invitados ni nada que mandar`() = runTest {
+        createDatabase(Schema20.CREATE_STATEMENTS, Schema20.VERSION) {
+            insertEvent("cena", "21:00", "23:00", pendingChanges = 1)
+        }
+
+        val db = openCurrentVersion()
+
+        val event = db.eventDao.getEventById("cena")!!
+        assertEquals("", event.guests)
+        assertFalse(event.guestsChanged)
+        assertEquals(1, event.pendingChanges)
+    }
+
     // Sin borrado automático (solo para versiones 1–6), olvidar una migración haría fallar la
     // app al actualizar: la cadena tiene que ir de la 7 a la versión actual sin huecos
     @Test

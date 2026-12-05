@@ -273,6 +273,19 @@ private fun EventMeta(event: SyncroItem.Event) {
                 MetaText(priority.label, muted)
             }
         }
+        // Compartido: con quién, para distinguir de un vistazo los planes de los dos
+        if (event.guests.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.Group,
+                    contentDescription = null,
+                    tint = muted.copy(alpha = 0.7f),
+                    modifier = Modifier.size(12.dp)
+                )
+                Spacer(Modifier.width(3.dp))
+                MetaText(event.guests.first().displayName + if (event.guests.size > 1) " +${event.guests.size - 1}" else "", muted)
+            }
+        }
         event.location?.takeIf { it.isNotBlank() }?.let { location ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -609,11 +622,10 @@ private fun TimeLabel(text: String, bold: Boolean = false, small: Boolean = fals
 
 /**
  * Hueco libre entre dos eventos: una línea discreta en el raíl con cuánto tiempo queda libre y un
- * "+" para llenarlo (abre un evento nuevo en ese hueco). Con [onWorkout], además "🏋️ Entrenar":
- * el evento sale ya con el entreno de siempre (a quien suele entrenar y si el hueco da para ello).
+ * "+" para llenarlo (abre un evento nuevo en ese hueco).
  */
 @Composable
-fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onWorkout: (() -> Unit)? = null, onAdd: () -> Unit) {
+fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onAdd: () -> Unit) {
     val background = MaterialTheme.colorScheme.background
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
@@ -644,20 +656,6 @@ fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onWorkout: (() -> Un
             color = muted,
             modifier = Modifier.weight(1f)
         )
-        if (onWorkout != null) {
-            Text(
-                "🏋️ Entrenar",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = Emerald500,
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Emerald500.copy(alpha = 0.12f))
-                    .clickable(role = Role.Button, onClick = onWorkout)
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-        }
         Icon(
             Icons.Rounded.Add,
             contentDescription = null,
@@ -666,9 +664,6 @@ fun FreeGapRow(gap: FreeGap, modifier: Modifier = Modifier, onWorkout: (() -> Un
         )
     }
 }
-
-/** Un hueco desde el que se propone entrenar: lo justo para ir, entrenar y volver. */
-const val MIN_WORKOUT_GAP_MINUTES = 45L
 
 /**
  * Línea de la hora actual: la hora en una píldora sobre la columna de horas y, desde el raíl, una
@@ -766,8 +761,6 @@ fun DayTimeline(
     window: DayWindow,
     gaps: Map<Int, FreeGap>,
     onAddInGap: (FreeGap) -> Unit,
-    // "🏋️ Entrenar" en los huecos que dan para ello; null = no se propone
-    onWorkoutInGap: ((FreeGap) -> Unit)? = null,
     onSubtaskToggle: (SyncroItem.Event, String) -> Unit,
     onToggleEvent: (SyncroItem.Event) -> Unit,
     onEventClick: (SyncroItem.Event) -> Unit,
@@ -866,8 +859,7 @@ fun DayTimeline(
                 gaps[index]?.let { gap ->
                     FreeGapRow(
                         gap,
-                        modifier = Modifier.measured("gap$index"),
-                        onWorkout = onWorkoutInGap?.takeIf { gap.minutes >= MIN_WORKOUT_GAP_MINUTES }?.let { { it(gap) } }
+                        modifier = Modifier.measured("gap$index")
                     ) { onAddInGap(gap) }
                 }
                 // Solo los que tienen hora y empiezan este día se pueden arrastrar a otra hora

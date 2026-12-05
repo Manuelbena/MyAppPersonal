@@ -102,6 +102,8 @@ data class RepeatSeries(
             endDate = date.plusDays(ChronoUnit.DAYS.between(item.date, item.endDate)),
             isCompleted = false,
             subtasks = item.subtasks.map { it.copy(isCompleted = false) },
+            // Cada repetición es un evento nuevo nuestro y una invitación nueva: aún nadie ha contestado
+            guests = item.guests.map { it.copy(response = GuestResponse.PENDING, isOrganizer = false) },
             seriesId = this.id,
             repeat = recurrence
         )

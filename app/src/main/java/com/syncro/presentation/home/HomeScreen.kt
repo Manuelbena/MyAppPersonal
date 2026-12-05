@@ -5,6 +5,9 @@ import com.syncro.presentation.components.LoadingContent
 import com.syncro.presentation.components.rememberCurrentMinute
 import com.syncro.presentation.components.shareEvent
 import com.syncro.presentation.components.AddFab
+import com.syncro.presentation.components.VoiceFab
+import com.syncro.presentation.components.TopSnackbarHost
+import com.syncro.presentation.components.rememberVoiceInput
 import com.syncro.presentation.components.EdgeFades
 import com.syncro.presentation.components.LocalWidthClass
 import com.syncro.presentation.components.WidthClass
@@ -123,7 +126,8 @@ fun HomeScreen(
         onOpenMail = mailViewModel::open,
         onFixMailAccess = onOpenMailDigest,
         onOpenWorkouts = onOpenWorkouts,
-        onMoveEvent = viewModel::moveEvent
+        onMoveEvent = viewModel::moveEvent,
+        onAddByVoice = viewModel::addByVoice
     )
 }
 
@@ -165,7 +169,8 @@ fun HomeScreenContent(
     onMoveOverdueToToday: () -> Unit = {},
     onAddTaskInline: (String) -> Unit = {},
     onOpenWorkouts: (eventId: String?) -> Unit = {},
-    onMoveEvent: (eventId: String, newStart: LocalTime) -> Unit = { _, _ -> }
+    onMoveEvent: (eventId: String, newStart: LocalTime) -> Unit = { _, _ -> },
+    onAddByVoice: (String) -> Unit = {}
 ) {
     // La última frase mostrada: así la tarjeta no se queda vacía mientras se recoge al cerrarla
     var shownQuote by remember { mutableStateOf(uiState.quote) }
@@ -186,6 +191,8 @@ fun HomeScreenContent(
     // En tablet horizontal, la columna del resumen tiene su propio scroll
     val summaryScrollState = rememberScrollState()
     val snackbarHostState = remember { SnackbarHostState() }
+    // El micro de Inicio: con hora o lugar se crea un evento, con solo un título una tarea
+    val startVoice = rememberVoiceInput("Con hora o lugar es un evento; si no, una tarea") { onAddByVoice(it) }
     var showAddItemSheet by remember { mutableStateOf(false) }
     var showQuickTaskSheet by remember { mutableStateOf(false) }
     LaunchedEffect(openQuickTask) {
@@ -207,7 +214,6 @@ fun HomeScreenContent(
     // El hueco libre en el que se está creando un evento
     var gapToFill by remember { mutableStateOf<ClosedRange<LocalDateTime>?>(null) }
     // El título con el que se abre ese evento ("Gimnasio" desde "Entrenar"); null = en blanco
-    var gapTitle by remember { mutableStateOf<String?>(null) }
 
     val authLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -266,8 +272,13 @@ fun HomeScreenContent(
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = { AddFab(onClick = { showAddItemSheet = true }) },
+
+        floatingActionButton = {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                VoiceFab(onClick = startVoice)
+                AddFab(onClick = { showAddItemSheet = true })
+            }
+        },
         floatingActionButtonPosition = FabPosition.End
     ) { padding ->
         val widthClass = LocalWidthClass.current
@@ -410,16 +421,7 @@ fun HomeScreenContent(
                     onAddInGap = { gap ->
                         // Un evento de una hora (o lo que quepa) al principio del hueco
                         val start = uiState.selectedDate.atTime(gap.start)
-                        gapTitle = null
                         gapToFill = start..minOf(start.plusHours(1), uiState.selectedDate.atTime(gap.end))
-                    },
-                    // A quien suele entrenar, "Entrenar" en los huecos que dan para ello: el evento sale con su entreno de siempre
-                    onWorkoutInGap = uiState.workouts?.takeIf { uiState.home.showWorkouts }?.let { workouts ->
-                        { gap ->
-                            val start = uiState.selectedDate.atTime(gap.start)
-                            gapTitle = workouts.usualTitle
-                            gapToFill = start..minOf(start.plusHours(1), uiState.selectedDate.atTime(gap.end))
-                        }
                     },
                     onSubtaskToggle = { event, subtaskTitle -> onToggleSubtaskCompletion(event.id, subtaskTitle) },
                     onToggleEvent = { onToggleEventCompletion(it.id) },
@@ -579,6 +581,9 @@ fun HomeScreenContent(
         }
     }
 
+    // Los avisos arriba: abajo chocaban con la barra flotante y los botones
+    TopSnackbarHost(snackbarHostState)
+
     if (showAddItemSheet) {
         AddItemBottomSheet(
             onDismiss = { showAddItemSheet = false },
@@ -650,10 +655,8 @@ fun HomeScreenContent(
         AddEventScreen(
             initialDate = range.start.toLocalDate(),
             initialRange = range,
-            initialTitle = gapTitle,
             onDismiss = {
                 gapToFill = null
-                gapTitle = null
             }
         )
     }

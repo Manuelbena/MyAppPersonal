@@ -2,6 +2,11 @@ package com.syncro.domain.usecase
 
 import com.syncro.domain.model.ArgbColor
 import com.syncro.domain.model.BlankTitleException
+import com.syncro.domain.model.EventGuest
+import com.syncro.domain.model.InvalidGuestEmailException
+import com.syncro.domain.model.canEditGuests
+import com.syncro.domain.model.isValidGuestEmail
+import com.syncro.domain.model.mergeGuests
 import com.syncro.domain.model.InvalidEventTimeRangeException
 import com.syncro.domain.model.Priority
 import com.syncro.domain.model.Recurrence
@@ -55,11 +60,16 @@ class SaveEventUseCase @Inject constructor(
         subtasks: List<String>,
         repeat: Recurrence? = null,
         scope: RepeatScope = RepeatScope.THIS,
-        reminderMinutes: Int? = null
+        reminderMinutes: Int? = null,
+        // Correos de los invitados (con quién se comparte); null = no tocar los que tenga
+        guests: List<String>? = null
     ): Result<Unit> {
         if (title.isBlank()) return Result.failure(BlankTitleException())
         if (!isValidEventRange(date.atTime(startTime), endDate.atTime(endTime))) {
             return Result.failure(InvalidEventTimeRangeException())
+        }
+        guests?.firstOrNull { it.isNotBlank() && !isValidGuestEmail(it) }?.let {
+            return Result.failure(InvalidGuestEmailException(it.trim()))
         }
 
         // Al editar se conservan el remoteId (para actualizar en Google en vez de duplicar),
@@ -86,7 +96,8 @@ class SaveEventUseCase @Inject constructor(
             isCompleted = existing?.isCompleted ?: false,
             location = location?.toSentenceCase(),
             seriesId = existing?.seriesId,
-            reminderMinutes = reminderMinutes
+            reminderMinutes = reminderMinutes,
+            guests = resolveGuests(existing, guests)
         )
 
         val oldSeriesId = existing?.seriesId
@@ -136,6 +147,17 @@ class SaveEventUseCase @Inject constructor(
         )
         if (includeEvent) repository.insertEvent(first)
         generateRepeats(upload = false)
+    }
+
+    /**
+     * Los invitados con los que se guarda: los de siempre si no se dice nada ([emails] null) o si
+     * el evento no es nuestro (solo quien lo organiza los cambia, ver [canEditGuests]); si no, los
+     * nuevos, conservando la respuesta de quien ya estaba.
+     */
+    private fun resolveGuests(existing: SyncroItem.Event?, emails: List<String>?): List<EventGuest> {
+        val current = existing?.guests.orEmpty()
+        if (emails == null || existing?.canEditGuests == false) return current
+        return mergeGuests(current, emails)
     }
 
     private suspend fun uploadPending(): Result<Unit> {

@@ -74,6 +74,11 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
 import com.syncro.presentation.components.toDisplayTime
+import com.syncro.domain.model.spokenItem
+import com.syncro.domain.model.defaultReminderFor
+import com.syncro.domain.model.SpokenItem
+import com.syncro.domain.model.EVENT_CATEGORY_COLORS
+import com.syncro.domain.model.spokenDay
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -170,6 +175,10 @@ sealed interface HomeUndo {
     data class MovedToToday(val originalDates: Map<String, LocalDate>) : HomeUndo
     /** Un evento arrastrado a otra hora en el timeline: [originalStart] es la hora a la que vuelve. */
     data class MovedEvent(val eventId: String, val originalStart: LocalTime) : HomeUndo
+    /** Una tarea creada hablando: deshacer la borra (también en Google). */
+    data class CreatedTask(val taskId: String) : HomeUndo
+    /** Un evento creado hablando: deshacer lo borra (también en Google). */
+    data class CreatedEvent(val eventId: String) : HomeUndo
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -532,7 +541,8 @@ class HomeViewModel @Inject constructor(
         subtasks: List<String>,
         repeat: Recurrence? = null,
         scope: RepeatScope = RepeatScope.THIS,
-        reminderMinutes: Int? = null
+        reminderMinutes: Int? = null,
+        guests: List<String>? = null
     ) {
         viewModelScope.launch {
             val result = saveEventUseCase(
@@ -550,7 +560,8 @@ class HomeViewModel @Inject constructor(
                 subtasks = subtasks,
                 repeat = repeat,
                 scope = scope,
-                reminderMinutes = reminderMinutes
+                reminderMinutes = reminderMinutes,
+                guests = guests
             )
             val msg = result.fold(
                 onSuccess = { if (id == null) "Evento creado correctamente" else "Evento actualizado correctamente" },
@@ -585,6 +596,45 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val result = saveEventExpenseUseCase(amountCents, category, date, note, repeatsMonthly)
             _effect.send(HomeEffect.ShowSnackbar(result.fold(onSuccess = { "Gasto apuntado en Ahorros" }, onFailure = { it.message ?: "No se pudo guardar el gasto" })))
+        }
+    }
+
+    /**
+     * Lo dicho al micro de Inicio: con hora o lugar ("dentista mañana a las 5", "cena el viernes
+     * en casa de Ana") se crea un evento, con la categoría y el aviso de siempre; con solo un título
+     * ("comprar pilas el viernes"), una tarea. Sin día dicho, el que se está mirando. Se guarda al
+     * momento con "Deshacer", por si el dictado entendió otra cosa.
+     */
+    fun addByVoice(text: String) {
+        val state = _uiState.value
+        val item = spokenItem(text, state.today, fallback = state.selectedDate) ?: return
+        val id = java.util.UUID.randomUUID().toString()
+        val day = if (item.date == state.selectedDate) "" else " " + spokenDay(item.date, state.today)
+        viewModelScope.launch {
+            when (item) {
+                is SpokenItem.Task ->
+                    saveTaskUseCase(title = item.title, description = "", date = item.date, time = LocalTime.MIDNIGHT, id = id)
+                        .onSuccess { _effect.send(HomeEffect.OfferUndo("Tarea «${item.title}» apuntada$day", HomeUndo.CreatedTask(id))) }
+                is SpokenItem.Event ->
+                    saveEventUseCase(
+                        id = id,
+                        title = item.title,
+                        description = null,
+                        location = item.location,
+                        date = item.date,
+                        startTime = item.start,
+                        endTime = item.end,
+                        endDate = item.endDate,
+                        categoryText = item.category,
+                        categoryColor = EVENT_CATEGORY_COLORS[item.category] ?: EVENT_CATEGORY_COLORS.getValue("Otro"),
+                        priority = null,
+                        subtasks = emptyList(),
+                        reminderMinutes = defaultReminderFor(item.category, item.isAllDay)
+                    ).onSuccess {
+                        val time = if (item.isAllDay) "" else " a las " + item.start.toDisplayTime()
+                        _effect.send(HomeEffect.OfferUndo("Evento «${item.title}»$day$time creado", HomeUndo.CreatedEvent(id)))
+                    }
+            }.onFailure { _effect.send(HomeEffect.ShowSnackbar(it.message ?: "No se pudo guardar")) }
         }
     }
 
@@ -640,6 +690,14 @@ class HomeViewModel @Inject constructor(
                 }
                 is HomeUndo.CompletedTask -> {
                     toggleTaskCompletionUseCase(action.taskId)
+                    true
+                }
+                is HomeUndo.CreatedEvent -> {
+                    deleteEventUseCase(action.eventId)
+                    true
+                }
+                is HomeUndo.CreatedTask -> {
+                    deleteTaskUseCase(action.taskId)
                     true
                 }
                 is HomeUndo.MovedEvent -> {

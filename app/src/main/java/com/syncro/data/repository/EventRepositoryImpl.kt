@@ -1,5 +1,7 @@
 package com.syncro.data.repository
 
+import com.syncro.data.local.decodeGuests
+import com.syncro.data.local.encodeGuests
 import com.syncro.data.local.toLocalTimeOrMidnight
 import com.syncro.data.local.toStoredTime
 import com.syncro.domain.model.ArgbColor
@@ -8,7 +10,9 @@ import com.syncro.data.local.dao.RepeatSeriesDao
 import com.syncro.data.local.entity.EventEntity
 import com.syncro.data.local.entity.EventWithSubtasks
 import com.syncro.data.local.entity.SubtaskEntity
+import com.syncro.domain.model.EventGuest
 import com.syncro.domain.model.Priority
+import com.syncro.domain.model.normalizeGuestEmail
 import com.syncro.domain.model.Recurrence
 import com.syncro.domain.model.Subtask
 import com.syncro.domain.model.SyncroItem
@@ -41,6 +45,8 @@ class EventRepositoryImpl @Inject constructor(
         require(event.id.isNotBlank()) { "El id del evento lo asigna el dominio" }
         val eventId = event.id
         val existing = dao.getEventById(eventId)
+        // Invitados distintos de los guardados (por correo: la respuesta la cambia Google, no la app)
+        val guestsChanged = event.guests.emails() != decodeGuests(existing?.guests.orEmpty()).emails()
         val entity = EventEntity(
             id = eventId,
             remoteId = event.remoteId ?: existing?.remoteId,
@@ -57,7 +63,10 @@ class EventRepositoryImpl @Inject constructor(
             isCompleted = event.isCompleted,
             pendingChanges = (existing?.pendingChanges ?: 0) + 1,
             seriesId = event.seriesId,
-            reminderMinutes = event.reminderMinutes
+            reminderMinutes = event.reminderMinutes,
+            guests = encodeGuests(event.guests),
+            // Sigue marcado hasta que se suba aunque ahora no cambien (p. ej. editado otra vez sin red)
+            guestsChanged = guestsChanged || existing?.guestsChanged == true
         )
 
         // insertEventWithSubtasks siempre limpia las subtareas previas antes de reinsertar,
@@ -95,9 +104,12 @@ class EventRepositoryImpl @Inject constructor(
             location = event.location,
             seriesId = event.seriesId,
             repeat = event.seriesId?.let { repeats[it] },
-            reminderMinutes = event.reminderMinutes
+            reminderMinutes = event.reminderMinutes,
+            guests = decodeGuests(event.guests)
         )
     }
+
+    private fun List<EventGuest>.emails(): Set<String> = map { normalizeGuestEmail(it.email) }.toSet()
 
     override suspend fun toggleSubtaskCompletion(eventId: String, subtaskTitle: String) {
         dao.toggleSubtaskCompletion(eventId, subtaskTitle)
@@ -118,6 +130,14 @@ class EventRepositoryImpl @Inject constructor(
     override fun observeEventsWithReminder(from: LocalDate): Flow<List<SyncroItem.Event>> =
         dao.observeWithReminder(from.toEpochDay()).toDomain()
 
+    override fun observeRecentGuestLists(): Flow<List<List<EventGuest>>> =
+        dao.observeRecentGuests(RECENT_SHARED_EVENTS).map { rows -> rows.map(::decodeGuests) }
+
     override suspend fun getEventIdsInSeries(seriesId: String, from: LocalDate): List<String> =
         dao.getIdsInSeries(seriesId, from.toEpochDay())
+
+    private companion object {
+        /** De cuántos eventos compartidos se sacan las sugerencias de invitados. */
+        const val RECENT_SHARED_EVENTS = 50
+    }
 }

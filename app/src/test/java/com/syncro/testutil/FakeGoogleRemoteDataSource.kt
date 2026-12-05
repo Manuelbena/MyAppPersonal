@@ -30,6 +30,9 @@ class FakeGoogleRemoteDataSource : GoogleRemoteDataSource {
     val events = linkedMapOf<String, Event>()
     val calls = mutableListOf<String>()
 
+    /** Llamadas en las que se pidió a Google que avisara a los invitados (sendUpdates = all). */
+    val guestNotifications = mutableListOf<String>()
+
     /** Si no es null, todas las llamadas fallan con este error (sin conexión). */
     var networkError: IOException? = null
 
@@ -89,24 +92,27 @@ class FakeGoogleRemoteDataSource : GoogleRemoteDataSource {
             .map { it.clone() }
     }
 
-    override suspend fun insertEvent(event: Event): Event {
+    override suspend fun insertEvent(event: Event, notifyGuests: Boolean): Event {
         record("insertEvent")
         failIfRejected(event.summary)
         val created = event.clone().setId("g-event-${nextId++}")
         events[created.id] = created
+        if (notifyGuests) guestNotifications += "insert(${created.id})"
         return created.clone()
     }
 
-    override suspend fun patchEvent(eventId: String, event: Event) {
+    override suspend fun patchEvent(eventId: String, event: Event, notifyGuests: Boolean) {
         record("patchEvent($eventId)")
         failIfRejected(event.summary)
         val existing = events[eventId] ?: throw notFound()
         existing.applyPatch(event)
+        if (notifyGuests) guestNotifications += "patch($eventId)"
     }
 
-    override suspend fun deleteEvent(eventId: String) {
+    override suspend fun deleteEvent(eventId: String, notifyGuests: Boolean) {
         record("deleteEvent($eventId)")
         events.remove(eventId) ?: throw notFound()
+        if (notifyGuests) guestNotifications += "delete($eventId)"
     }
 
     private fun record(call: String) {

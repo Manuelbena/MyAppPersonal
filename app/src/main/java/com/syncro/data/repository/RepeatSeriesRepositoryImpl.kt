@@ -2,6 +2,8 @@ package com.syncro.data.repository
 
 import com.syncro.data.local.dao.RepeatSeriesDao
 import com.syncro.data.local.entity.RepeatSeriesEntity
+import com.syncro.data.local.decodeGuests
+import com.syncro.data.local.encodeGuests
 import com.syncro.data.local.toLocalTimeOrMidnight
 import com.syncro.data.local.toStoredTime
 import com.syncro.domain.model.ArgbColor
@@ -77,7 +79,8 @@ class RepeatSeriesRepositoryImpl @Inject constructor(
                 categoryText = item.categoryText,
                 categoryColor = item.categoryColor.argb,
                 priority = item.priority?.name,
-                subtasks = item.subtasks.joinToString("\n") { it.title }
+                subtasks = item.subtasks.joinToString("\n") { it.title },
+                guests = encodeGuests(item.guests)
             )
             is SyncroItem.Note -> error("Las notas no se repiten")
         }
@@ -116,7 +119,8 @@ class RepeatSeriesRepositoryImpl @Inject constructor(
                 location = location,
                 seriesId = id,
                 repeat = recurrence,
-                reminderMinutes = reminderMinutes
+                reminderMinutes = reminderMinutes,
+                guests = decodeGuests(guests)
             )
             else -> return null
         }

@@ -1,5 +1,6 @@
 package com.syncro.data.local.entity
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -27,5 +28,7 @@ data class RepeatSeriesEntity(
     val categoryColor: Int?,
     val priority: String?,
     val subtasks: String, // Títulos de las subtareas, uno por línea
-    val reminderMinutes: Int? // Aviso de cada repetición (minutos antes de empezar); null = sin aviso
+    val reminderMinutes: Int?, // Aviso de cada repetición (minutos antes de empezar); null = sin aviso
+    // Invitados de cada repetición (solo eventos), codificados con encodeGuests; "" = ninguno
+    @ColumnInfo(defaultValue = "") val guests: String = ""
 )

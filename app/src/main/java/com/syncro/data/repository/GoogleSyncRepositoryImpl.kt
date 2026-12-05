@@ -6,16 +6,22 @@ import com.google.api.client.googleapis.json.GoogleJsonResponseException
 import com.google.api.client.util.Data
 import com.google.api.client.util.DateTime
 import com.google.api.services.calendar.model.Event
+import com.google.api.services.calendar.model.EventAttendee
 import com.google.api.services.calendar.model.EventDateTime
 import com.google.api.services.tasks.model.Task
 import com.syncro.data.local.dao.EventDao
+import com.syncro.data.local.decodeGuests
+import com.syncro.data.local.encodeGuests
 import com.syncro.data.local.dao.TaskDao
 import com.syncro.data.local.entity.EventEntity
 import com.syncro.data.local.entity.SubtaskEntity
 import com.syncro.data.local.entity.TaskEntity
 import com.syncro.data.remote.GoogleRemoteDataSource
 import com.syncro.data.sync.SyncScheduler
+import com.syncro.domain.model.EventGuest
 import com.syncro.domain.model.GoogleService
+import com.syncro.domain.model.GuestResponse
+import com.syncro.domain.model.normalizeGuestEmail
 import com.syncro.domain.model.isValidEventRange
 import com.syncro.domain.model.suggestEventCategory
 import com.syncro.domain.repository.GoogleSyncRepository
@@ -180,9 +186,51 @@ class GoogleSyncRepositoryImpl @Inject constructor(
             // Google no sabe de la serie (solo le llegan repeticiones sueltas): se conserva la local
             seriesId = existing?.seriesId,
             // El aviso es de la app (a Google no se le manda): se conserva el local
-            reminderMinutes = existing?.reminderMinutes
+            reminderMinutes = existing?.reminderMinutes,
+            guests = encodeGuests(googleEvent.guests())
         )
         eventDao.insertEventWithSubtasks(entity, subtasks)
+    }
+
+    /**
+     * Con quién se comparte el evento según Google: los invitados menos uno mismo y las salas. Si nos
+     * invitaron, quien organiza va también (marcado), aunque Google no lo ponga entre los invitados.
+     * Las direcciones de calendarios (`…calendar.google.com`, p. ej. el organizador de los eventos
+     * que crea Gmail) no son personas y no cuentan.
+     */
+    private fun Event.guests(): List<EventGuest> {
+        val people = attendees.orEmpty()
+            .filter { it.self != true && it.resource != true && it.email.isPerson() }
+            .map {
+                EventGuest(
+                    email = normalizeGuestEmail(it.email),
+                    name = it.displayName,
+                    response = it.responseStatus.toGuestResponse(),
+                    isOrganizer = it.organizer == true
+                )
+            }
+        val owner = organizer?.takeIf { it.self != true && it.email.isPerson() } ?: return people
+        if (people.any { it.isOrganizer }) return people
+        val ownerEmail = normalizeGuestEmail(owner.email)
+        return listOf(EventGuest(ownerEmail, owner.displayName, GuestResponse.ACCEPTED, isOrganizer = true)) +
+            people.filterNot { it.email == ownerEmail }
+    }
+
+    private fun String?.isPerson(): Boolean =
+        !isNullOrBlank() && !endsWith(GOOGLE_CALENDAR_ADDRESS_SUFFIX, ignoreCase = true)
+
+    private fun String?.toGuestResponse(): GuestResponse = when (this) {
+        "accepted" -> GuestResponse.ACCEPTED
+        "declined" -> GuestResponse.DECLINED
+        "tentative" -> GuestResponse.MAYBE
+        else -> GuestResponse.PENDING
+    }
+
+    private fun GuestResponse.toGoogle(): String = when (this) {
+        GuestResponse.ACCEPTED -> "accepted"
+        GuestResponse.DECLINED -> "declined"
+        GuestResponse.MAYBE -> "tentative"
+        GuestResponse.PENDING -> "needsAction"
     }
 
     // endregion
@@ -279,12 +327,16 @@ class GoogleSyncRepositoryImpl @Inject constructor(
     private suspend fun pushEventInternal(eventId: String) {
         val local = eventDao.getEventById(eventId) ?: return
         if (local.remoteId != null && local.pendingChanges == 0) return
+        val guests = decodeGuests(local.guests)
+        // Uno al que nos invitaron no es nuestro: sus invitados no se tocan ni se les avisa
+        val isMine = guests.none { it.isOrganizer }
         if (local.isDeleted) {
             // Borrado en la app: se borra en Google (si llegó a subirse) y después del todo en local.
-            // Si en Google ya no existía (404/410), el resultado es el mismo
+            // Si en Google ya no existía (404/410), el resultado es el mismo. Si era nuestro y
+            // compartido, Google avisa a los invitados de que se cancela
             local.remoteId?.let { remoteId ->
                 try {
-                    remote.deleteEvent(remoteId)
+                    remote.deleteEvent(remoteId, notifyGuests = isMine && guests.isNotEmpty())
                 } catch (e: GoogleJsonResponseException) {
                     if (!e.isNotFound()) throw e
                 }
@@ -302,11 +354,22 @@ class GoogleSyncRepositoryImpl @Inject constructor(
 
         val body = local.toGoogleEvent(eventDao.getSubtasksForEvent(eventId))
         val remoteId = local.remoteId
+        // Los invitados solo se mandan al crearlo o si cambiaron en la app: la lista reemplaza
+        // entera la de Google, y mandarla siempre podría pisar a alguien añadido desde Google
+        val sendGuests = isMine && (if (remoteId == null) guests.isNotEmpty() else local.guestsChanged)
+        if (sendGuests) {
+            // ArrayList: el cliente de Google copia la lista por reflexión (ver los avisos más abajo)
+            body.attendees = guests.mapTo(ArrayList()) {
+                EventAttendee().setEmail(it.email).setDisplayName(it.name).setResponseStatus(it.response.toGoogle())
+            }
+            // Compartido de verdad: quien está invitado también puede cambiarlo (hora, notas, subtareas…)
+            if (guests.isNotEmpty()) body.guestsCanModify = true
+        }
         val syncedRemoteId = if (remoteId == null) {
-            remote.insertEvent(body).id
+            remote.insertEvent(body, notifyGuests = sendGuests).id
         } else {
             try {
-                remote.patchEvent(remoteId, body)
+                remote.patchEvent(remoteId, body, notifyGuests = sendGuests)
                 remoteId
             } catch (e: GoogleJsonResponseException) {
                 if (!e.isNotFound()) throw e
@@ -509,6 +572,8 @@ class GoogleSyncRepositoryImpl @Inject constructor(
         const val SQLITE_MAX_VARIABLES = 500
         const val COMPLETED_MARK = "✅"
         const val CATEGORY_GENERAL = "General"
+        /** Direcciones de calendarios, no de personas (unknownorganizer@calendar.google.com, …@group.calendar.google.com). */
+        const val GOOGLE_CALENDAR_ADDRESS_SUFFIX = "calendar.google.com"
         val COLOR_SLATE_400 = 0xFF94A3B8.toInt()
         val GOOGLE_DEFAULT_COLOR = 0xFF4285F4.toInt()
 

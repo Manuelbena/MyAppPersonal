@@ -7,6 +7,7 @@ import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.graphics.Color
@@ -46,19 +47,25 @@ class AddEventContentTest {
         val category: String = "",
         val color: Color = Color.Unspecified,
         val subtasks: List<String> = emptyList(),
-        val reminder: Int? = null
+        val reminder: Int? = null,
+        val guests: List<String> = emptyList()
     )
 
     private var saved: Saved? = null
 
-    private fun showForm(eventToEdit: SyncroItem.Event? = null, initialTitle: String? = null) {
+    private fun showForm(
+        eventToEdit: SyncroItem.Event? = null,
+        initialTitle: String? = null,
+        guestSuggestions: List<String> = emptyList()
+    ) {
         compose.setContent {
             AddEventContent(
                 eventToEdit = eventToEdit,
                 initialTitle = initialTitle,
+                guestSuggestions = guestSuggestions,
                 onDismiss = {},
-                onSave = { title, _, _, date, endDate, start, end, category, color, _, subtasks, _, _, reminder ->
-                    saved = Saved(title, date, endDate, start, end, category, color, subtasks, reminder)
+                onSave = { title, _, _, date, endDate, start, end, category, color, _, subtasks, _, _, reminder, guests ->
+                    saved = Saved(title, date, endDate, start, end, category, color, subtasks, reminder, guests)
                 }
             )
         }
@@ -239,4 +246,41 @@ class AddEventContentTest {
         assertEquals("1 día", durationText(DAY.atStartOfDay(), DAY.atStartOfDay(), isAllDay = true))
         assertEquals("3 días", durationText(DAY.atStartOfDay(), DAY.plusDays(2).atStartOfDay(), isAllDay = true))
     }
+
+    // region Compartir con (invitados)
+
+    @Test
+    fun `una sugerencia de invitado se anade con un toque y se envia al guardar`() {
+        showForm(initialTitle = "Cena", guestSuggestions = listOf("laura@gmail.com"))
+
+        compose.onNodeWithText("laura@gmail.com").performScrollTo().performClick()
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals(listOf("laura@gmail.com"), saved?.guests)
+    }
+
+    @Test
+    fun `un correo mal escrito no se anade y avisa`() {
+        showForm(initialTitle = "Cena")
+
+        compose.onNodeWithText("Correo de Google de quien quieras").performScrollTo().performTextInput("laura")
+        compose.onNodeWithContentDescription("Invitar").performClick()
+        compose.onNodeWithText("Eso no parece un correo").assertExists()
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals(emptyList<String>(), saved?.guests)
+    }
+
+    @Test
+    fun `en un evento al que nos invitaron los invitados solo se miran`() {
+        val invited = anEvent(title = "Reunión").copy(
+            guests = listOf(com.syncro.domain.model.EventGuest("jefa@empresa.com", isOrganizer = true))
+        )
+        showForm(eventToEdit = invited)
+
+        compose.onNodeWithText("Solo quien organiza el evento puede cambiar los invitados").performScrollTo().assertExists()
+        compose.onNodeWithText("Correo de Google de quien quieras").assertDoesNotExist()
+    }
+
+    // endregion
 }

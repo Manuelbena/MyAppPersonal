@@ -27,10 +27,14 @@ interface GoogleRemoteDataSource {
     /** Eventos del calendario principal que se solapan con [timeMin, timeMax), uno por repetición. */
     suspend fun listEvents(timeMin: DateTime, timeMax: DateTime): List<Event>
 
-    suspend fun insertEvent(event: Event): Event
+    /**
+     * [notifyGuests]: Google manda la invitación (o el cambio) por correo a los invitados
+     * (`sendUpdates=all`); si no, el evento cambia en su calendario sin correo.
+     */
+    suspend fun insertEvent(event: Event, notifyGuests: Boolean = false): Event
 
-    suspend fun patchEvent(eventId: String, event: Event)
+    suspend fun patchEvent(eventId: String, event: Event, notifyGuests: Boolean = false)
 
     /** Borra el evento en Google. Si ya no existe, lanza 404/410 (quien llama decide si le importa). */
-    suspend fun deleteEvent(eventId: String)
+    suspend fun deleteEvent(eventId: String, notifyGuests: Boolean = false)
 }

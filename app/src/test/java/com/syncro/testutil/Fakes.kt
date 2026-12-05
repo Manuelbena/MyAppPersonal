@@ -181,6 +181,9 @@ class FakeEventRepository(private val log: CallLog = CallLog()) : EventRepositor
 
     override fun observeEventsWithReminder(from: LocalDate): Flow<List<SyncroItem.Event>> =
         events.map { all -> all.values.filter { it.reminderMinutes != null && !it.isCompleted && !it.date.isBefore(from) } }
+
+    override fun observeRecentGuestLists(): Flow<List<List<com.syncro.domain.model.EventGuest>>> =
+        events.map { all -> all.values.sortedByDescending { it.date }.map { it.guests }.filter { it.isNotEmpty() } }
 }
 
 class FakeRepeatSeriesRepository : RepeatSeriesRepository {

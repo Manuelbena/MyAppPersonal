@@ -16,6 +16,15 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <!-- Hablarle a la app (la taza que pregunta "¿En qué te ayudo?"): el audio lo trata el servicio
+         de voz del móvil y la app solo recibe el texto. Sin el permiso se usa el dictado del sistema -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Para saber si hay un servicio de reconocimiento de voz (Android 11+ oculta los demás paquetes) -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
         android:name=".SyncroApp"
