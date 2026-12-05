@@ -1,10 +1,9 @@
 package com.syncro.di
 
 import android.content.Context
-import androidx.room.Room
 import com.syncro.data.backup.JsonBackupCodec
-import com.syncro.data.local.ALL_MIGRATIONS
 import com.syncro.data.local.SyncroDatabase
+import com.syncro.data.local.buildSyncroDatabase
 import com.syncro.data.local.dao.BudgetDao
 import com.syncro.data.local.dao.EventDao
 import com.syncro.data.local.dao.MovementDao
@@ -68,18 +67,8 @@ object AppModule {
     @Provides
     @Singleton
     fun provideSyncroDatabase(@ApplicationContext context: Context): SyncroDatabase {
-        return Room.databaseBuilder(
-            context,
-            SyncroDatabase::class.java,
-            "syncro_db"
-        )
-            .addMigrations(*ALL_MIGRATIONS)
-            // Solo se borra desde versiones de antes de las migraciones (1–6), que no se pueden
-            // convertir. Desde la 7 cada cambio tiene su migración probada: si alguna faltara o
-            // fallara, mejor un error visible que borrar en silencio notas, movimientos y
-            // presupuestos, que solo existen en el móvil
-            .fallbackToDestructiveMigrationFrom(true, 1, 2, 3, 4, 5, 6)
-            .build()
+        // Migraciones y cuándo se permite borrar: ver buildSyncroDatabase
+        return buildSyncroDatabase(context)
     }
 
     // Hora actual inyectable: los casos de uso que dependen de "ahora" se prueban con un reloj fijo
