@@ -19,7 +19,7 @@ object LegalInfo {
     const val OWNER_ADDRESS = "14900 Lucena (Córdoba), España"
     const val CONTACT_EMAIL = "appsyncro2026@gmail.com"
     /** Fecha de la última revisión de los textos; cambiarla al modificarlos. */
-    const val LAST_UPDATED = "2 de diciembre de 2026"
+    const val LAST_UPDATED = "5 de diciembre de 2026"
 
     val isComplete: Boolean
         get() = listOf(OWNER_NAME, OWNER_ADDRESS, CONTACT_EMAIL).none { it.startsWith("[") }

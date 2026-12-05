@@ -1,0 +1,10 @@
+<es-ES>
+• Comparte eventos: invita a quien quieras y le llega a su Google Calendar
+• Háblale a la app: dicta tareas, eventos y gastos
+• El asistente entiende lo que escribes ("mañana dentista a las 5")
+• Entrenos con rutinas, series y récords
+• Resumen del correo cada mañana (opcional)
+• Ahorro e inversión y objetivos de ahorro
+• Inicio más limpio y gestos: desliza para borrar o completar, mantén pulsado para mover
+• Correcciones y mejoras
+</es-ES>

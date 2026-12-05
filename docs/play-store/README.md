@@ -143,3 +143,21 @@ en Google Cloud Console, los usuarios ven «Google no ha verificado esta app» y
 para que la guía de inicio vuelva a salir al reinstalar): la copia de seguridad de Android incluye
 toda la base de datos, también la sesión de Google. La política lo
 dice, pero sería más seguro excluir la sesión (`user_profile`) de la copia en la nube.
+
+## 8. Publicar una versión nueva
+
+1. Sube `versionCode` y `versionName` en `app/build.gradle.kts`. Si cambió el tratamiento de datos,
+   actualiza `LegalInfo.LAST_UPDATED` y regenera `docs/legal/` (ver CLAUDE.md).
+2. `./gradlew test` en verde y la prueba de arranque (`AppSmokeTest`) en un móvil con la última
+   versión de Android.
+3. `./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab` (firmado con
+   `keystore.properties`).
+4. Prueba antes la release (R8) desde la pista de **Prueba interna** de Play Console: un APK debug
+   instalado tiene otra firma y hay que desinstalarlo, así que haz antes una copia en Ajustes >
+   Tus datos. Comprueba iniciar sesión y sincronizar.
+5. Producción con **lanzamiento por fases** (10–20 %), mirando Android vitals (cierres y ANR) un
+   par de días antes de subir al 100 %.
+6. Texto de «Novedades»: `docs/play-store/novedades/<versión>.txt` (máx. 500 caracteres).
+
+Mejor versiones pequeñas y frecuentes (una por función grande) que muchas novedades juntas: si algo
+falla se sabe qué fue, y se puede detener el lanzamiento por fases.
