@@ -52,6 +52,7 @@ class SettingsRepositoryImpl @Inject constructor(
     private val HOME_NOTES = booleanPreferencesKey("home_show_notes")
     private val HOME_OVERDUE = booleanPreferencesKey("home_show_overdue")
     private val HOME_WORKOUTS = booleanPreferencesKey("home_show_workouts")
+    private val HOME_STATS = booleanPreferencesKey("home_show_stats")
     private val MODULE_SAVINGS = booleanPreferencesKey("module_savings")
     private val MODULE_WORKOUTS = booleanPreferencesKey("module_workouts")
 
@@ -83,7 +84,8 @@ class SettingsRepositoryImpl @Inject constructor(
                 showStreak = prefs[HOME_STREAK] ?: defaults.home.showStreak,
                 showNotes = prefs[HOME_NOTES] ?: defaults.home.showNotes,
                 showOverdue = prefs[HOME_OVERDUE] ?: defaults.home.showOverdue,
-                showWorkouts = prefs[HOME_WORKOUTS] ?: defaults.home.showWorkouts
+                showWorkouts = prefs[HOME_WORKOUTS] ?: defaults.home.showWorkouts,
+                showStats = prefs[HOME_STATS] ?: defaults.home.showStats
             ),
             modules = AppModules(
                 savings = prefs[MODULE_SAVINGS] ?: defaults.modules.savings,
@@ -116,6 +118,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[HOME_NOTES] = settings.home.showNotes
             prefs[HOME_OVERDUE] = settings.home.showOverdue
             prefs[HOME_WORKOUTS] = settings.home.showWorkouts
+            prefs[HOME_STATS] = settings.home.showStats
             prefs[MODULE_SAVINGS] = settings.modules.savings
             prefs[MODULE_WORKOUTS] = settings.modules.workouts
             // Sin nómina no se guarda nada: así lo de fábrica (null) vuelve tal cual

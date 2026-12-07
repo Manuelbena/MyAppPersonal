@@ -66,7 +66,8 @@ class EventRepositoryImpl @Inject constructor(
             reminderMinutes = event.reminderMinutes,
             guests = encodeGuests(event.guests),
             // Sigue marcado hasta que se suba aunque ahora no cambien (p. ej. editado otra vez sin red)
-            guestsChanged = guestsChanged || existing?.guestsChanged == true
+            guestsChanged = guestsChanged || existing?.guestsChanged == true,
+            routineId = event.routineId
         )
 
         // insertEventWithSubtasks siempre limpia las subtareas previas antes de reinsertar,
@@ -105,7 +106,8 @@ class EventRepositoryImpl @Inject constructor(
             seriesId = event.seriesId,
             repeat = event.seriesId?.let { repeats[it] },
             reminderMinutes = event.reminderMinutes,
-            guests = decodeGuests(event.guests)
+            guests = decodeGuests(event.guests),
+            routineId = event.routineId
         )
     }
 

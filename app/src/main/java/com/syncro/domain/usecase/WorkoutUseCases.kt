@@ -9,6 +9,7 @@ import com.syncro.domain.model.SPORT_CATEGORY
 import com.syncro.domain.model.SPORT_CATEGORY_COLOR
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.WorkoutExercise
+import com.syncro.domain.model.WorkoutLinks
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSession
 import com.syncro.domain.model.WorkoutSet
@@ -21,12 +22,16 @@ import com.syncro.domain.repository.EventRepository
 import com.syncro.domain.repository.GoogleSyncRepository
 import com.syncro.domain.repository.WorkoutRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.first
 import java.time.Clock
 import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /*
  * Entrenos: rutinas del usuario y entrenos con series (kg × repeticiones). Todo local; lo único que
@@ -235,3 +240,67 @@ private fun WorkoutSet.validate(): InvalidWorkoutException? = when {
     reps != null && reps !in 0..MAX_REPS -> InvalidWorkoutException("Esas repeticiones no son válidas")
     else -> null
 }
+
+// region Entreno dentro del evento
+
+/** Las rutinas y los entrenos de los que sale el entreno de cada evento ([WorkoutLinks.workoutFor]). */
+class ObserveWorkoutLinksUseCase @Inject constructor(private val workouts: WorkoutRepository) {
+    operator fun invoke(): Flow<WorkoutLinks> =
+        combine(workouts.observeRoutines(), workouts.observeActiveSession(), workouts.observeHistory()) { routines, active, history ->
+            WorkoutLinks(routines, active, history)
+        }
+}
+
+/**
+ * Empieza el entreno de un evento con la rutina que lleva. Falla sin cambiar nada si el evento no
+ * existe o no tiene rutina (o se borró), o si ya hay un entreno en curso.
+ */
+class StartEventWorkoutUseCase @Inject constructor(
+    private val workouts: WorkoutRepository,
+    private val events: EventRepository,
+    private val startWorkout: StartWorkoutUseCase
+) {
+    suspend operator fun invoke(eventId: String): Result<WorkoutSession> {
+        val event = events.getEventById(eventId)
+            ?: return Result.failure(InvalidWorkoutException("No se encuentra el evento"))
+        val routineId = event.routineId?.takeIf { workouts.getRoutine(it) != null }
+            ?: return Result.failure(InvalidWorkoutException("Este evento no tiene rutina"))
+        return startWorkout(routineId, event.id)
+    }
+}
+
+/**
+ * Cambia el entreno de un evento desde su tarjeta (marcar una serie, cambiar kg o repeticiones…):
+ * si aún no ha empezado, lo empieza con su rutina y le aplica el cambio. Falla sin cambiar nada si
+ * hay otro entreno en curso o si el de este evento ya está terminado.
+ *
+ * [transform] recibe el entreno tal como está guardado: los ejercicios van en el mismo orden que los
+ * de la rutina, así que los índices de lo que se ve en la tarjeta valen antes y después de empezar.
+ * Los cambios van de uno en uno (un toque rápido tras otro no pisa el anterior).
+ */
+@Singleton
+class EditEventWorkoutUseCase @Inject constructor(
+    private val workouts: WorkoutRepository,
+    private val startEventWorkout: StartEventWorkoutUseCase,
+    private val updateWorkout: UpdateWorkoutUseCase
+) {
+    private val mutex = Mutex()
+
+    suspend operator fun invoke(eventId: String, transform: (WorkoutSession) -> WorkoutSession): Result<WorkoutSession> =
+        mutex.withLock {
+            val active = workouts.observeActiveSession().first()
+            val session = when {
+                active?.eventId == eventId -> active
+                active != null -> return Result.failure(
+                    InvalidWorkoutException("Ya tienes otro entreno en curso («${active.name}»): termínalo antes")
+                )
+                workouts.observeHistory().first().any { it.eventId == eventId } ->
+                    return Result.failure(InvalidWorkoutException("Este entreno ya está terminado"))
+                else -> startEventWorkout(eventId).getOrElse { return Result.failure(it) }
+            }
+            val updated = transform(session)
+            updateWorkout(updated).map { updated }
+        }
+}
+
+// endregion

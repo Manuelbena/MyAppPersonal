@@ -36,7 +36,9 @@ sealed class SyncroItem {
         /** Aviso: cuántos minutos antes de empezar (negativo = después, p. ej. "ese día a las 9:00" en uno de todo el día); null = sin aviso. */
         val reminderMinutes: Int? = null,
         /** Con quién se comparte (invitados de Google Calendar, ver `EventGuest`); vacío = solo mío. */
-        val guests: List<EventGuest> = emptyList()
+        val guests: List<EventGuest> = emptyList(),
+        /** La rutina de Entrenos que toca en este entreno (solo local, Google no la ve); null = ninguna. */
+        val routineId: String? = null
     ) : SyncroItem() {
         /**
          * Los eventos de día completo se guardan como 00:00–00:00 (así llegan también desde

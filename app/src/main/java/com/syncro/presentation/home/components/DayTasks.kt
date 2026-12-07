@@ -98,7 +98,7 @@ fun DayTasks(
         ) {
             Text(
                 "Tareas",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )

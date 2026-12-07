@@ -25,6 +25,28 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Savings
+import androidx.compose.material.icons.rounded.Today
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.TextButton
+import com.syncro.presentation.home.components.HomeSection
+import com.syncro.presentation.home.components.HomeSectionHeader
+import com.syncro.presentation.home.components.QuickAction
+import com.syncro.presentation.home.components.QuickActionsRow
+import com.syncro.presentation.theme.Amber500
+import com.syncro.presentation.theme.Emerald500
+import com.syncro.presentation.theme.Indigo500
+import com.syncro.presentation.theme.Pink500
+import com.syncro.presentation.theme.Sky500
+import com.syncro.presentation.theme.Violet500
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -54,6 +76,16 @@ import com.syncro.domain.model.nextUp
 import com.syncro.domain.model.freeGapsBefore
 import java.time.LocalDateTime
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import com.syncro.domain.model.EventWorkout
+import com.syncro.domain.model.WorkoutExercise
+import com.syncro.domain.model.WorkoutLinks
+import com.syncro.domain.model.HomeStats
+import com.syncro.presentation.home.components.HomeStatsSection
+import com.syncro.presentation.workouts.EventExerciseSheet
+import com.syncro.presentation.workouts.EventWorkoutActions
+import com.syncro.presentation.workouts.EventWorkoutsViewModel
 import com.syncro.presentation.navigation.AppScreen
 import com.syncro.presentation.maildigest.MailDigestViewModel
 import com.syncro.presentation.maildigest.MailDigestUiState
@@ -72,16 +104,25 @@ fun HomeScreen(
     onQuickTaskOpened: () -> Unit = {},
     onNavigateToNotes: () -> Unit = {},
     onNavigateToSavings: () -> Unit = {},
+    // Con el módulo Ahorros apagado no hay acceso rápido a Ahorros
+    savingsEnabled: Boolean = true,
     // La tarjeta del correo sin acceso a notificaciones lleva a la pantalla del resumen del correo
     onOpenMailDigest: () -> Unit = {},
     // Entrenos (con el evento de Deporte desde el que se empieza, si hay); null = módulo apagado
     onOpenWorkouts: ((eventId: String?) -> Unit)? = {},
     viewModel: HomeViewModel = hiltViewModel(),
     // El resumen del correo tiene su propio ViewModel (otro módulo, otra fuente de datos)
-    mailViewModel: MailDigestViewModel = hiltViewModel()
+    mailViewModel: MailDigestViewModel = hiltViewModel(),
+    // El entreno dentro de los eventos de Deporte con rutina (series en la tarjeta)
+    workoutsViewModel: EventWorkoutsViewModel = hiltViewModel(),
+    // Las estadísticas del final (organización, dinero, deporte)
+    statsViewModel: HomeStatsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val mailState by mailViewModel.uiState.collectAsState()
+    val workoutLinks by workoutsViewModel.links.collectAsState()
+    val stats by statsViewModel.stats.collectAsState()
+    LaunchedEffect(uiState.today) { statsViewModel.setToday(uiState.today) }
     val context = LocalContext.current
     // El acceso a notificaciones se quita en los ajustes del sistema: se vuelve a mirar al volver
     LifecycleResumeEffect(Unit) {
@@ -100,6 +141,7 @@ fun HomeScreen(
         onQuickTaskOpened = onQuickTaskOpened,
         onNavigateToNotes = onNavigateToNotes,
         onNavigateToSavings = onNavigateToSavings,
+        savingsEnabled = savingsEnabled,
         onRefreshToday = viewModel::refreshToday,
         onSyncFromGoogle = { viewModel.syncFromGoogle() },
         onRequestGoogleAccess = viewModel::requestGoogleAccess,
@@ -111,7 +153,8 @@ fun HomeScreen(
         onHideDailyQuote = viewModel::hideDailyQuote,
         onToggleTaskCompletion = viewModel::toggleTaskCompletion,
         onToggleSubtaskCompletion = viewModel::toggleSubtaskCompletion,
-        onToggleEventCompletion = viewModel::toggleEventCompletion,
+        // Completar un entreno en curso lo termina (y guarda lo hecho); si no, como siempre
+        onToggleEventCompletion = { id -> workoutsViewModel.toggleEvent(id) { viewModel.toggleEventCompletion(id) } },
         onSaveNote = viewModel::saveNote,
         onDeleteNote = viewModel::deleteNote,
         onSaveQuickTask = viewModel::saveQuickTask,
@@ -127,7 +170,13 @@ fun HomeScreen(
         onFixMailAccess = onOpenMailDigest,
         onOpenWorkouts = onOpenWorkouts,
         onMoveEvent = viewModel::moveEvent,
-        onAddByVoice = viewModel::addByVoice
+        onAddByVoice = viewModel::addByVoice,
+        workoutLinks = workoutLinks.takeIf { onOpenWorkouts != null },
+        workoutMessages = workoutsViewModel.messages,
+        onToggleWorkoutSet = workoutsViewModel::toggleSet,
+        onUpdateWorkoutExercise = workoutsViewModel::updateExercise,
+        onRemoveWorkoutExercise = workoutsViewModel::removeExercise,
+        stats = stats
     )
 }
 
@@ -140,6 +189,7 @@ fun HomeScreenContent(
     onQuickTaskOpened: () -> Unit = {},
     onNavigateToNotes: () -> Unit = {},
     onNavigateToSavings: () -> Unit = {},
+    savingsEnabled: Boolean = true,
     onRefreshToday: () -> Unit,
     onSyncFromGoogle: () -> Unit,
     // "Dar permiso" del aviso sin permiso de Google, y lo que contestó el usuario en la pantalla de Google
@@ -170,7 +220,15 @@ fun HomeScreenContent(
     onAddTaskInline: (String) -> Unit = {},
     onOpenWorkouts: ((eventId: String?) -> Unit)? = {},
     onMoveEvent: (eventId: String, newStart: LocalTime) -> Unit = { _, _ -> },
-    onAddByVoice: (String) -> Unit = {}
+    onAddByVoice: (String) -> Unit = {},
+    // Entreno dentro de los eventos: rutinas y entrenos guardados (null = módulo apagado) y lo que se hace en la tarjeta
+    workoutLinks: WorkoutLinks? = null,
+    workoutMessages: Flow<String> = emptyFlow(),
+    onToggleWorkoutSet: (EventWorkout, Int, Int) -> Unit = { _, _, _ -> },
+    onUpdateWorkoutExercise: (eventId: String, exerciseIndex: Int, WorkoutExercise) -> Unit = { _, _, _ -> },
+    onRemoveWorkoutExercise: (eventId: String, exerciseIndex: Int) -> Unit = { _, _ -> },
+    // Estadísticas del final; null mientras cargan o si están apagadas
+    stats: HomeStats? = null
 ) {
     // La última frase mostrada: así la tarjeta no se queda vacía mientras se recoge al cerrarla
     var shownQuote by remember { mutableStateOf(uiState.quote) }
@@ -214,6 +272,19 @@ fun HomeScreenContent(
     // El hueco libre en el que se está creando un evento
     var gapToFill by remember { mutableStateOf<ClosedRange<LocalDateTime>?>(null) }
     // El título con el que se abre ese evento ("Gimnasio" desde "Entrenar"); null = en blanco
+
+    // El ejercicio del entreno de un evento que se está cambiando (id del evento e índice del ejercicio)
+    var exerciseToEdit by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    val workoutActions = remember(onToggleWorkoutSet, onOpenWorkouts) {
+        EventWorkoutActions(
+            onToggleSet = onToggleWorkoutSet,
+            onOpenExercise = { workout, index -> exerciseToEdit = workout.eventId to index },
+            onOpenWorkout = onOpenWorkouts?.let { open -> { eventId: String -> open(eventId) } }
+        )
+    }
+    LaunchedEffect(workoutMessages) {
+        workoutMessages.collect { snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) }
+    }
 
     val authLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -321,9 +392,8 @@ fun HomeScreenContent(
             onNextDay = { onDaySelected(uiState.selectedDate.plusDays(1)) }
         )
         // "De un vistazo": filas finas en vez de tarjetas, para que la agenda siga mandando
-        val summaryCards: @Composable () -> Unit = {
-            val isToday = uiState.selectedDate == today
-            // La frase del día, en cursiva y sin tarjeta; al cerrarla se recoge en vez de desaparecer de golpe
+        // La frase del día, en cursiva y sin tarjeta, encima de los bloques; al cerrarla se recoge
+        val quoteLine: @Composable () -> Unit = {
             AnimatedVisibility(
                 visible = uiState.quote != null,
                 enter = expandVertically() + fadeIn(),
@@ -331,7 +401,9 @@ fun HomeScreenContent(
             ) {
                 shownQuote?.let { QuoteLine(quote = it.text, author = it.author, onClose = onHideDailyQuote) }
             }
-
+        }
+        val summaryCards: @Composable () -> Unit = {
+            val isToday = uiState.selectedDate == today
             val rows = buildList<@Composable () -> Unit> {
                 // Lo que se quedó sin hacer otros días, con "Pasar a hoy" (es de hoy: solo mirando hoy)
                 if (isToday && uiState.home.showOverdue && uiState.overdueTasks.isNotEmpty()) {
@@ -370,12 +442,18 @@ fun HomeScreenContent(
             }
             GlanceList(rows)
         }
+        // Tablet en horizontal: la columna de la agenda lleva la misma cabecera que los bloques
         val dayHeading: @Composable () -> Unit = {
-            Text(
-                text = dayTitle,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)
+            Spacer(modifier = Modifier.height(16.dp))
+            HomeSectionHeader(
+                title = "Agenda",
+                icon = Icons.Rounded.Event,
+                accent = Indigo500,
+                subtitle = "$dayTitle · " + when (dayEvents.size) {
+                    0 -> "sin eventos"
+                    1 -> "1 evento"
+                    else -> "${dayEvents.size} eventos"
+                }
             )
         }
         val emptyDay: @Composable () -> Unit = {
@@ -427,7 +505,9 @@ fun HomeScreenContent(
                     onToggleEvent = { onToggleEventCompletion(it.id) },
                     onEventClick = { selectedEventIdForDetail = it.id },
                     onMoveEvent = { event, start -> onMoveEvent(event.id, start) },
-                    onDeleteEvent = { onDeleteEvent(it.id) }
+                    onDeleteEvent = { onDeleteEvent(it.id) },
+                    workoutFor = { event -> workoutLinks?.workoutFor(event) },
+                    workoutActions = workoutActions
                 )
             }
         }
@@ -444,14 +524,77 @@ fun HomeScreenContent(
                 GlanceList(listOf { MailGlance(state.status, state.digest, onOpenMail = onOpenMail, onFixAccess = onFixMailAccess) })
             }
         }
+        // Inicio va por bloques (Accesos rápidos, Hoy, Mi libreta, Estadísticas), cada uno con su
+        // cabecera y su fondo, para que se vea dónde empieza y acaba cada cosa
+        val quickActions: @Composable () -> Unit = {
+            val actions = buildList {
+                add(QuickAction("Tarea", Icons.Rounded.CheckCircle, Emerald500) { showQuickTaskSheet = true })
+                add(QuickAction("Evento", Icons.Rounded.Event, Indigo500) { showDetailedEventSheet = true })
+                add(QuickAction("Nota", Icons.Rounded.EditNote, Amber500) { showAddNoteSheet = true })
+                onOpenWorkouts?.let { open -> add(QuickAction("Entreno", Icons.Rounded.FitnessCenter, Pink500) { open(null) }) }
+                if (savingsEnabled) add(QuickAction("Ahorros", Icons.Rounded.Savings, Sky500, onNavigateToSavings))
+                add(QuickAction("Libreta", Icons.AutoMirrored.Rounded.MenuBook, Violet500, onNavigateToNotes))
+            }
+            HomeSection(
+                title = "Accesos rápidos",
+                icon = Icons.Rounded.Bolt,
+                accent = Amber500,
+                subtitle = "Crea o abre algo en un toque"
+            ) {
+                QuickActionsRow(actions)
+            }
+        }
+        val dayCounts = buildList {
+            if (dayTasks.isNotEmpty()) {
+                val done = dayTasks.count { it.isCompleted }
+                add("$done de ${dayTasks.size} ${if (dayTasks.size == 1) "tarea" else "tareas"}")
+            }
+            if (dayEvents.isNotEmpty()) add("${dayEvents.size} ${if (dayEvents.size == 1) "evento" else "eventos"}")
+        }.joinToString(" · ").ifEmpty { null }
+        val sectionGap = 28.dp
+        // El bloque del día que se mira ("Hoy", "Mañana" o la fecha): vistazo, tareas, eventos y correo
+        val daySection: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
+            HomeSection(
+                title = dayTitle,
+                icon = Icons.Rounded.Today,
+                accent = Indigo500,
+                subtitle = dayCounts ?: "Nada apuntado todavía",
+                content = content
+            )
+        }
         val notesSection: @Composable () -> Unit = {
             if (uiState.home.showNotes && uiState.notes.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(24.dp))
-                NotesSection(
-                    notes = uiState.notes,
-                    onNoteClick = { selectedNoteIdForDetail = it.id },
-                    onSeeAllClick = onNavigateToNotes
-                )
+                Spacer(modifier = Modifier.height(sectionGap))
+                HomeSection(
+                    title = "Mi libreta",
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    accent = Violet500,
+                    subtitle = "${uiState.notes.size} ${if (uiState.notes.size == 1) "nota" else "notas"}",
+                    action = {
+                        TextButton(onClick = onNavigateToNotes) { Text("Ver todas", fontWeight = FontWeight.Bold) }
+                    }
+                ) {
+                    NotesSection(
+                        notes = uiState.notes,
+                        onNoteClick = { selectedNoteIdForDetail = it.id },
+                        onSeeAllClick = onNavigateToNotes,
+                        showHeader = false
+                    )
+                }
+            }
+        }
+        // Estadísticas de organización, dinero y deporte, lo último de Inicio
+        val statsSection: @Composable () -> Unit = {
+            if (stats != null && !stats.isEmpty) {
+                Spacer(modifier = Modifier.height(sectionGap))
+                HomeSection(
+                    title = "Estadísticas",
+                    icon = Icons.Rounded.Insights,
+                    accent = Emerald500,
+                    subtitle = "Cómo vas esta semana y este mes"
+                ) {
+                    HomeStatsSection(stats, Modifier.padding(horizontal = 16.dp), showTitle = false)
+                }
             }
         }
 
@@ -492,10 +635,17 @@ fun HomeScreenContent(
                                         .verticalScroll(summaryScrollState)
                                 ) {
                                     weekStrip()
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    summaryCards()
-                                    tasksCard()
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    quoteLine()
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    quickActions()
+                                    Spacer(modifier = Modifier.height(sectionGap))
+                                    daySection {
+                                        summaryCards()
+                                        tasksCard()
+                                    }
                                     notesSection()
+                                    statsSection()
                                     Spacer(modifier = Modifier.height(160.dp)) // Espacio para el degradado y menú
                                 }
                                 EdgeFades()
@@ -561,15 +711,21 @@ fun HomeScreenContent(
                                         .then(daySwipe)
                                         .verticalScroll(scrollState)
                                 ) {
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    summaryCards()
-                                    dayHeading()
-                                    if (isDayEmpty) emptyDay()
-                                    tasksCard()
-                                    if (dayTasks.isNotEmpty()) Spacer(modifier = Modifier.height(8.dp))
-                                    eventsTimeline()
-                                    mailSection()
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    quoteLine()
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    quickActions()
+                                    Spacer(modifier = Modifier.height(sectionGap))
+                                    daySection {
+                                        summaryCards()
+                                        if (isDayEmpty) emptyDay()
+                                        tasksCard()
+                                        if (dayTasks.isNotEmpty()) Spacer(modifier = Modifier.height(8.dp))
+                                        eventsTimeline()
+                                        mailSection()
+                                    }
                                     notesSection()
+                                    statsSection()
                                     Spacer(modifier = Modifier.height(160.dp)) // Espacio extra para el degradado y menú
                                 }
                                 EdgeFades()
@@ -583,6 +739,26 @@ fun HomeScreenContent(
 
     // Los avisos arriba: abajo chocaban con la barra flotante y los botones
     TopSnackbarHost(snackbarHostState)
+
+    exerciseToEdit?.let { (eventId, index) ->
+        val event = uiState.timelineItems.firstOrNull { it is SyncroItem.Event && it.id == eventId } as SyncroItem.Event?
+        val workout = event?.let { workoutLinks?.workoutFor(it) }
+        if (workout == null) {
+            // El evento ya no está (borrado, otro día) o se quedó sin rutina
+            LaunchedEffect(Unit) { exerciseToEdit = null }
+        } else {
+            EventExerciseSheet(
+                workout = workout,
+                exerciseIndex = index,
+                onDismiss = { exerciseToEdit = null },
+                onChange = { onUpdateWorkoutExercise(eventId, index, it) },
+                onRemove = {
+                    exerciseToEdit = null
+                    onRemoveWorkoutExercise(eventId, index)
+                }
+            )
+        }
+    }
 
     if (showAddItemSheet) {
         AddItemBottomSheet(
@@ -701,6 +877,8 @@ fun HomeScreenContent(
                     selectedEventIdForDetail = null
                     onDeleteEventAndFollowing(event.id)
                 },
+                workout = workoutLinks?.workoutFor(event),
+                workoutActions = workoutActions,
                 onStartWorkout = onOpenWorkouts?.let { open ->
                     {
                         selectedEventIdForDetail = null

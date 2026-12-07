@@ -14,6 +14,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.performImeAction
 import com.syncro.domain.model.ArgbColor
 import com.syncro.domain.model.SyncroItem
+import com.syncro.domain.model.WorkoutExercise
+import com.syncro.domain.model.WorkoutRoutine
+import com.syncro.domain.model.WorkoutSet
 import com.syncro.presentation.theme.toColor
 import com.syncro.testutil.DAY
 import com.syncro.testutil.anEvent
@@ -48,7 +51,8 @@ class AddEventContentTest {
         val color: Color = Color.Unspecified,
         val subtasks: List<String> = emptyList(),
         val reminder: Int? = null,
-        val guests: List<String> = emptyList()
+        val guests: List<String> = emptyList(),
+        val routineId: String = ""
     )
 
     private var saved: Saved? = null
@@ -56,16 +60,18 @@ class AddEventContentTest {
     private fun showForm(
         eventToEdit: SyncroItem.Event? = null,
         initialTitle: String? = null,
-        guestSuggestions: List<String> = emptyList()
+        guestSuggestions: List<String> = emptyList(),
+        routines: List<WorkoutRoutine>? = null
     ) {
         compose.setContent {
             AddEventContent(
                 eventToEdit = eventToEdit,
                 initialTitle = initialTitle,
                 guestSuggestions = guestSuggestions,
+                routines = routines,
                 onDismiss = {},
-                onSave = { title, _, _, date, endDate, start, end, category, color, _, subtasks, _, _, reminder, guests ->
-                    saved = Saved(title, date, endDate, start, end, category, color, subtasks, reminder, guests)
+                onSave = { title, _, _, date, endDate, start, end, category, color, _, subtasks, _, _, reminder, guests, routineId ->
+                    saved = Saved(title, date, endDate, start, end, category, color, subtasks, reminder, guests, routineId)
                 }
             )
         }
@@ -280,6 +286,65 @@ class AddEventContentTest {
 
         compose.onNodeWithText("Solo quien organiza el evento puede cambiar los invitados").performScrollTo().assertExists()
         compose.onNodeWithText("Correo de Google de quien quieras").assertDoesNotExist()
+    }
+
+    // endregion
+
+    // region Rutina (entreno dentro del evento)
+
+    private val legs = WorkoutRoutine(
+        id = "r-legs",
+        name = "Pierna",
+        exercises = listOf(WorkoutExercise("e1", "Sentadilla", listOf(WorkoutSet(60_000, 8))))
+    )
+    private val push = WorkoutRoutine(id = "r-push", name = "Empuje", exercises = emptyList())
+
+    @Test
+    fun `el nombre de una rutina en el titulo la elige y hace el evento de Deporte`() {
+        showForm(routines = listOf(legs, push))
+
+        compose.onNodeWithText("Añade un título").performTextInput("Pierna")
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals("Deporte", saved?.category)
+        assertEquals("r-legs", saved?.routineId)
+    }
+
+    @Test
+    fun `se elige una rutina a mano y sin titulo toma su nombre`() {
+        showForm(routines = listOf(legs, push))
+
+        compose.onNodeWithText("Deporte").performScrollTo().performClick()
+        compose.onNodeWithText("Empuje · 0").performScrollTo().performClick()
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals("Empuje", saved?.title)
+        assertEquals("r-push", saved?.routineId)
+    }
+
+    @Test
+    fun `al editar se puede quitar la rutina`() {
+        showForm(
+            eventToEdit = anEvent(title = "Gym", categoryText = "Deporte").copy(routineId = "r-legs"),
+            routines = listOf(legs)
+        )
+
+        compose.onNodeWithText("Ninguna").performScrollTo().performClick()
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals("", saved?.routineId)
+    }
+
+    @Test
+    fun `fuera de Deporte no se guarda rutina`() {
+        showForm(routines = listOf(legs))
+
+        compose.onNodeWithText("Añade un título").performTextInput("Pierna")
+        compose.onNodeWithText("Trabajo").performScrollTo().performClick()
+        compose.onNodeWithText("Guardar").performScrollTo().performClick()
+
+        assertEquals("Trabajo", saved?.category)
+        assertEquals("", saved?.routineId)
     }
 
     // endregion

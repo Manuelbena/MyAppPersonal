@@ -237,6 +237,19 @@ class MigrationTest {
         assertEquals(1, event.pendingChanges)
     }
 
+    @Test
+    fun `migrar de la version 21 conserva los eventos, sin rutina enlazada`() = runTest {
+        createDatabase(Schema21.CREATE_STATEMENTS, Schema21.VERSION) {
+            insertEvent("gym", "18:00", "19:00", pendingChanges = 1)
+        }
+
+        val db = openCurrentVersion()
+
+        val event = db.eventDao.getEventById("gym")!!
+        assertNull(event.routineId)
+        assertEquals(1, event.pendingChanges)
+    }
+
     // Sin borrado automático (solo para versiones 1–6), olvidar una migración haría fallar la
     // app al actualizar: la cadena tiene que ir de la 7 a la versión actual sin huecos
     @Test

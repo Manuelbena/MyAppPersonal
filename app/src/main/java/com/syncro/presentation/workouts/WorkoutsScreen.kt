@@ -106,6 +106,19 @@ fun WorkoutsScreen(
         }
         if (active == null && page == WorkoutsPage.Session) page = WorkoutsPage.List
     }
+    // Desde un evento con rutina: se empieza esa rutina sin pasar por la lista (una sola vez; si no
+    // tiene rutina o ya hay uno en curso no pasa nada y se ve lo de siempre)
+    var triedEventRoutine by rememberSaveable { mutableStateOf(false) }
+    val loaded = state != null
+    LaunchedEffect(loaded) {
+        if (loaded && eventId != null && !triedEventRoutine) {
+            triedEventRoutine = true
+            viewModel.startForEvent(eventId) {
+                openedActive = true
+                page = WorkoutsPage.Session
+            }
+        }
+    }
     BackHandler(enabled = page != WorkoutsPage.List) { page = WorkoutsPage.List }
 
     Scaffold(

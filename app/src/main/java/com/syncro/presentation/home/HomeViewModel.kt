@@ -552,7 +552,8 @@ class HomeViewModel @Inject constructor(
         repeat: Recurrence? = null,
         scope: RepeatScope = RepeatScope.THIS,
         reminderMinutes: Int? = null,
-        guests: List<String>? = null
+        guests: List<String>? = null,
+        routineId: String? = null
     ) {
         viewModelScope.launch {
             val result = saveEventUseCase(
@@ -571,7 +572,8 @@ class HomeViewModel @Inject constructor(
                 repeat = repeat,
                 scope = scope,
                 reminderMinutes = reminderMinutes,
-                guests = guests
+                guests = guests,
+                routineId = routineId
             )
             val msg = result.fold(
                 onSuccess = { if (id == null) "Evento creado correctamente" else "Evento actualizado correctamente" },

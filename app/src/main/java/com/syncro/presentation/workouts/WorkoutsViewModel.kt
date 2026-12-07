@@ -18,6 +18,7 @@ import com.syncro.domain.usecase.ObserveRoutinesUseCase
 import com.syncro.domain.usecase.ObserveWorkoutHistoryUseCase
 import com.syncro.domain.usecase.SaveRoutineUseCase
 import com.syncro.domain.usecase.StartWorkoutUseCase
+import com.syncro.domain.usecase.StartEventWorkoutUseCase
 import com.syncro.domain.usecase.UpdateWorkoutUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -56,6 +57,7 @@ class WorkoutsViewModel @Inject constructor(
     private val createFromTemplate: CreateRoutineFromTemplateUseCase,
     private val deleteRoutineUseCase: DeleteRoutineUseCase,
     private val startWorkoutUseCase: StartWorkoutUseCase,
+    private val startEventWorkoutUseCase: StartEventWorkoutUseCase,
     private val updateWorkoutUseCase: UpdateWorkoutUseCase,
     private val finishWorkoutUseCase: FinishWorkoutUseCase,
     private val discardWorkoutUseCase: DiscardWorkoutUseCase,
@@ -137,6 +139,19 @@ class WorkoutsViewModel @Inject constructor(
                     onStarted()
                 }
                 .onFailure { _messages.send(it.message ?: "No se pudo empezar el entreno") }
+        }
+    }
+
+    /**
+     * Empieza la rutina del evento [eventId] (abierto desde su tarjeta). Si no tiene rutina o ya hay
+     * un entreno en curso no hace nada ni avisa: la pantalla enseña lo de siempre.
+     */
+    fun startForEvent(eventId: String, onStarted: () -> Unit) {
+        viewModelScope.launch {
+            startEventWorkoutUseCase(eventId).onSuccess { session ->
+                draft.value = session
+                onStarted()
+            }
         }
     }
 

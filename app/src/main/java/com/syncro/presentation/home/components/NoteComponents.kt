@@ -37,10 +37,12 @@ fun NotesSection(
     notes: List<SyncroItem.Note>,
     onNoteClick: (SyncroItem.Note) -> Unit,
     onSeeAllClick: () -> Unit,
+    // Sin cabecera cuando va dentro del bloque "Mi libreta" de Inicio, que ya la pone
+    showHeader: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        if (showHeader) Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 8.dp),

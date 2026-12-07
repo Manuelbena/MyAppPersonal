@@ -187,7 +187,9 @@ class GoogleSyncRepositoryImpl @Inject constructor(
             seriesId = existing?.seriesId,
             // El aviso es de la app (a Google no se le manda): se conserva el local
             reminderMinutes = existing?.reminderMinutes,
-            guests = encodeGuests(googleEvent.guests())
+            guests = encodeGuests(googleEvent.guests()),
+            // La rutina de Entrenos es de la app (Google no la ve): se conserva la local
+            routineId = existing?.routineId
         )
         eventDao.insertEventWithSubtasks(entity, subtasks)
     }

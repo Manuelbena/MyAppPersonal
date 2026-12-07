@@ -65,6 +65,9 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import com.syncro.domain.model.DayWindow
+import com.syncro.domain.model.EventWorkout
+import com.syncro.presentation.workouts.EventWorkoutActions
+import com.syncro.presentation.workouts.EventWorkoutSection
 import com.syncro.presentation.home.TimeAnchor
 import com.syncro.presentation.home.dayBoundaryIndices
 import com.syncro.presentation.home.endMinuteOn
@@ -88,7 +91,10 @@ fun EventCard(
     // de la izquierda (la línea del tiempo) se quedan quietos
     onSwipeRight: SwipeAction? = null,
     onSwipeLeft: SwipeAction? = null,
-    cardModifier: Modifier = Modifier
+    cardModifier: Modifier = Modifier,
+    // El entreno de un evento de Deporte con rutina: sus ejercicios y series en lugar de las subtareas
+    workout: EventWorkout? = null,
+    workoutActions: EventWorkoutActions? = null
 ) {
     var isSubtasksExpanded by remember { mutableStateOf(false) }
     // Verde si está completado, si no el color de la categoría (igual que en el detalle)
@@ -170,6 +176,10 @@ fun EventCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 2.dp)
                         )
+                    }
+
+                    if (workout != null && workoutActions != null) {
+                        EventWorkoutSection(workout, accent, workoutActions)
                     }
 
                     if (event.subtasks.isNotEmpty()) {
@@ -768,7 +778,10 @@ fun DayTimeline(
     // Mantener pulsado y arrastrar: el evento pasa a la hora de donde se suelta; null = no se puede
     onMoveEvent: ((SyncroItem.Event, LocalTime) -> Unit)? = null,
     // Deslizar a la derecha lo borra; null = sin ese atajo
-    onDeleteEvent: ((SyncroItem.Event) -> Unit)? = null
+    onDeleteEvent: ((SyncroItem.Event) -> Unit)? = null,
+    // El entreno de cada evento de Deporte con rutina (null = ninguno) y lo que se hace con él
+    workoutFor: (SyncroItem.Event) -> EventWorkout? = { null },
+    workoutActions: EventWorkoutActions? = null
 ) {
     val density = LocalDensity.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -913,6 +926,8 @@ fun DayTimeline(
                             Emerald500,
                             removesItem = false
                         ) { onToggleEvent(event) }.takeIf { !isDragging },
+                        workout = workoutFor(event),
+                        workoutActions = workoutActions,
                         cardModifier = Modifier.graphicsLayer {
                             if (isDragging) {
                                 translationY = dragDy

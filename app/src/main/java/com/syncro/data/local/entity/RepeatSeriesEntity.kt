@@ -30,5 +30,7 @@ data class RepeatSeriesEntity(
     val subtasks: String, // Títulos de las subtareas, uno por línea
     val reminderMinutes: Int?, // Aviso de cada repetición (minutos antes de empezar); null = sin aviso
     // Invitados de cada repetición (solo eventos), codificados con encodeGuests; "" = ninguno
-    @ColumnInfo(defaultValue = "") val guests: String = ""
+    @ColumnInfo(defaultValue = "") val guests: String = "",
+    // Rutina de Entrenos de cada repetición (solo eventos); null = ninguna
+    val routineId: String? = null
 )

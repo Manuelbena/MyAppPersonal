@@ -20,7 +20,7 @@ private val CATEGORY_KEYWORDS: List<Pair<String, List<String>>> = listOf(
     ),
     "Deporte" to listOf(
         "deporte", "gimnasio", "gym", "correr", "running", "yoga", "pilates", "futbol", "padel", "tenis",
-        "natacion", "piscina", "entreno", "entrenamiento", "crossfit", "bici", "spinning", "partido"
+        "natacion", "piscina", "pesas", "musculacion", "entreno", "entrenamiento", "crossfit", "bici", "spinning", "partido"
     ),
     "Ocio" to listOf(
         "ocio", "cine", "concierto", "cena", "comida con", "restaurante", "cañas", "fiesta", "teatro",

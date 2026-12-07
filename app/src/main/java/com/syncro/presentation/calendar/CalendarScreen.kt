@@ -19,6 +19,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
@@ -43,6 +46,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.syncro.presentation.workouts.EventExerciseSheet
+import com.syncro.presentation.workouts.EventWorkoutActions
+import com.syncro.presentation.workouts.EventWorkoutsViewModel
 import com.kizitonwose.calendar.compose.HorizontalCalendar
 import com.kizitonwose.calendar.compose.rememberCalendarState
 import com.kizitonwose.calendar.core.CalendarDay
@@ -354,13 +360,29 @@ fun DayDetailsContent(
     onEditEvent: (SyncroItem.Event) -> Unit,
     onStartWorkout: ((eventId: String) -> Unit)? = {},
     viewModel: CalendarViewModel,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // El entreno dentro de los eventos de Deporte con rutina (series en la tarjeta)
+    workoutsViewModel: EventWorkoutsViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val now = rememberCurrentMinute()
     // Se guarda el id y no el elemento para que el detalle refleje los cambios (subtareas, completar)
     var selectedTaskId by remember { mutableStateOf<String?>(null) }
     var selectedEventId by remember { mutableStateOf<String?>(null) }
+    // Entrenos apagado (sin "Empezar entreno"): las tarjetas no enseñan rutinas
+    val workoutLinks = workoutsViewModel.links.collectAsState().value.takeIf { onStartWorkout != null }
+    var exerciseToEdit by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    LaunchedEffect(workoutsViewModel) {
+        workoutsViewModel.messages.collect { android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show() }
+    }
+    val workoutActions = remember(onStartWorkout) {
+        EventWorkoutActions(
+            onToggleSet = workoutsViewModel::toggleSet,
+            onOpenExercise = { workout, index -> exerciseToEdit = workout.eventId to index },
+            onOpenWorkout = onStartWorkout
+        )
+    }
+    fun toggleEvent(id: String) = workoutsViewModel.toggleEvent(id) { viewModel.toggleEventCompletion(id) }
 
     selectedTaskId
         ?.let { id -> items.firstOrNull { it is SyncroItem.Task && it.id == id } as SyncroItem.Task? }
@@ -386,7 +408,9 @@ fun DayDetailsContent(
             EventDetailSheet(
                 event = event,
                 onDismiss = { selectedEventId = null },
-                onToggleCompleted = { viewModel.toggleEventCompletion(event.id) },
+                onToggleCompleted = { toggleEvent(event.id) },
+                workout = workoutLinks?.workoutFor(event),
+                workoutActions = workoutActions,
                 onSubtaskToggle = { viewModel.toggleSubtaskCompletion(event.id, it) },
                 onEdit = {
                     selectedEventId = null
@@ -409,6 +433,25 @@ fun DayDetailsContent(
                 }
             )
         }
+
+    exerciseToEdit?.let { (eventId, index) ->
+        val workout = (items.firstOrNull { it is SyncroItem.Event && it.id == eventId } as SyncroItem.Event?)
+            ?.let { workoutLinks?.workoutFor(it) }
+        if (workout == null) {
+            LaunchedEffect(Unit) { exerciseToEdit = null }
+        } else {
+            EventExerciseSheet(
+                workout = workout,
+                exerciseIndex = index,
+                onDismiss = { exerciseToEdit = null },
+                onChange = { workoutsViewModel.updateExercise(eventId, index, it) },
+                onRemove = {
+                    exerciseToEdit = null
+                    workoutsViewModel.removeExercise(eventId, index)
+                }
+            )
+        }
+    }
 
     Column(modifier = modifier) {
         Row(
@@ -472,10 +515,12 @@ fun DayDetailsContent(
                                     viewModel.toggleSubtaskCompletion(item.id, subtaskTitle)
                                 },
                                 onToggleEvent = {
-                                    viewModel.toggleEventCompletion(item.id)
+                                    toggleEvent(item.id)
                                 },
                                 onClick = { selectedEventId = item.id },
-                                now = now
+                                now = now,
+                                workout = workoutLinks?.workoutFor(item),
+                                workoutActions = workoutActions
                             )
                         }
                         is SyncroItem.Task -> {
@@ -598,16 +643,21 @@ fun Day(
             .clip(RoundedCornerShape(8.dp))
             .background(
                 when {
+                    // Hoy manda sobre el color de sus eventos: tiene que verse a la primera
+                    isToday -> MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                     dayColor != null -> dayColor.copy(alpha = 0.15f)
-                    isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
                     else -> Color.Transparent
                 }
             )
             .then(
-                if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
-                else if (allDayEventColor != null) Modifier.border(2.dp, allDayEventColor, RoundedCornerShape(8.dp))
-                else Modifier
+                when {
+                    isSelected -> Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                    allDayEventColor != null -> Modifier.border(2.dp, allDayEventColor, RoundedCornerShape(8.dp))
+                    isToday -> Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    else -> Modifier
+                }
             )
+            .semantics { if (isToday) stateDescription = "Hoy" }
             .clickable(onClick = onClick),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -617,18 +667,28 @@ fun Day(
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(
-                text = day.date.dayOfMonth.toString(),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                color = if (day.position != DayPosition.MonthDate) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
-                } else if (day.date.dayOfWeek == DayOfWeek.SUNDAY) {
-                    Color.Red
-                } else {
-                    MaterialTheme.colorScheme.onSurface
-                }
-            )
+            // Hoy: el número en un círculo relleno, como en Google Calendar
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = if (isToday) {
+                    Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                } else Modifier
+            ) {
+                Text(
+                    text = day.date.dayOfMonth.toString(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+                    color = when {
+                        isToday -> MaterialTheme.colorScheme.onPrimary
+                        day.position != DayPosition.MonthDate -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)
+                        day.date.dayOfWeek == DayOfWeek.SUNDAY -> Color.Red
+                        else -> MaterialTheme.colorScheme.onSurface
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 

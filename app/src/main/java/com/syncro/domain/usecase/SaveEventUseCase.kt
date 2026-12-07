@@ -12,6 +12,7 @@ import com.syncro.domain.model.Priority
 import com.syncro.domain.model.Recurrence
 import com.syncro.domain.model.RepeatScope
 import com.syncro.domain.model.RepeatSeries
+import com.syncro.domain.model.SPORT_CATEGORY
 import com.syncro.domain.model.Subtask
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.isValidEventRange
@@ -62,7 +63,9 @@ class SaveEventUseCase @Inject constructor(
         scope: RepeatScope = RepeatScope.THIS,
         reminderMinutes: Int? = null,
         // Correos de los invitados (con quién se comparte); null = no tocar los que tenga
-        guests: List<String>? = null
+        guests: List<String>? = null,
+        // Rutina de Entrenos (solo en los de Deporte): null = no tocar la que tenga, "" = quitarla
+        routineId: String? = null
     ): Result<Unit> {
         if (title.isBlank()) return Result.failure(BlankTitleException())
         if (!isValidEventRange(date.atTime(startTime), endDate.atTime(endTime))) {
@@ -97,7 +100,10 @@ class SaveEventUseCase @Inject constructor(
             location = location?.toSentenceCase(),
             seriesId = existing?.seriesId,
             reminderMinutes = reminderMinutes,
-            guests = resolveGuests(existing, guests)
+            guests = resolveGuests(existing, guests),
+            // Una rutina solo tiene sentido en un entreno: al cambiar de categoría se pierde
+            routineId = (if (routineId == null) existing?.routineId else routineId.ifBlank { null })
+                ?.takeIf { categoryText.trim().equals(SPORT_CATEGORY, ignoreCase = true) }
         )
 
         val oldSeriesId = existing?.seriesId

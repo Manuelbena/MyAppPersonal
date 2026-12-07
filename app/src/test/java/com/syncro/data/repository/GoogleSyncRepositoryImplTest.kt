@@ -363,6 +363,16 @@ class GoogleSyncRepositoryImplTest {
         assertEquals(15, eventDao.getEventById("e1")!!.reminderMinutes)
     }
 
+    @Test
+    fun `un evento descargado de Google conserva su rutina de Entrenos, que solo existe en la app`() = runTest {
+        eventDao.insertEvent(aSyncedEventEntity(id = "e1", remoteId = "g-1").copy(routineId = "legs"))
+        google.addEvent(timedEvent("g-1", "Gimnasio", DAY, at("19:00"), at("20:00")))
+
+        repository.syncCalendar(DAY)
+
+        assertEquals("legs", eventDao.getEventById("e1")!!.routineId)
+    }
+
     // Regresión: cada descarga reescribía la prioridad como "MEDIUM" y se perdía la elegida
     @Test
     fun `un evento descargado de Google conserva su prioridad, que solo existe en la app`() = runTest {

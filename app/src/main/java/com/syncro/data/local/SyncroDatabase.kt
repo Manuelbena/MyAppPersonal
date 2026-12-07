@@ -34,7 +34,7 @@ import com.syncro.data.local.entity.WorkoutSessionEntity
         SavingsTargetEntity::class, WorkoutRoutineEntity::class, RoutineExerciseEntity::class,
         WorkoutSessionEntity::class, SessionExerciseEntity::class
     ],
-    version = 21,
+    version = 22,
     exportSchema = false
 )
 abstract class SyncroDatabase : RoomDatabase() {

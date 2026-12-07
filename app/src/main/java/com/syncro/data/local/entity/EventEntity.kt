@@ -35,5 +35,7 @@ data class EventEntity(
     @ColumnInfo(defaultValue = "") val guests: String = "",
     // Los invitados cambiaron en la app y hay que mandarlos a Google (y que avise a los invitados).
     // Sin cambios no se mandan: un patch con la lista la reemplazaría entera. markSynced lo limpia
-    @ColumnInfo(defaultValue = "0") val guestsChanged: Boolean = false
+    @ColumnInfo(defaultValue = "0") val guestsChanged: Boolean = false,
+    // Rutina de Entrenos enlazada (workout_routines.id; solo local, nunca va a Google); null = ninguna
+    val routineId: String? = null
 )

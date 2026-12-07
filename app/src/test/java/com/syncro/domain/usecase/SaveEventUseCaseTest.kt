@@ -21,6 +21,7 @@ import com.syncro.testutil.anEvent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -293,4 +294,34 @@ class SaveEventUseCaseTest {
         assertTrue("No debe guardarse nada", events.events.value.isEmpty())
         assertTrue("No debe subirse nada", google.pushedEventIds.isEmpty())
     }
+
+    // region Rutina de Entrenos
+
+    private suspend fun saveGym(id: String? = null, category: String = "Deporte", routineId: String? = null) = saveEvent(
+        id = id, title = "Gimnasio", description = null, location = null,
+        date = DAY, startTime = at("18:00"), endTime = at("19:00"),
+        categoryText = category, categoryColor = ArgbColor(0xFFEC4899), priority = null,
+        subtasks = emptyList(), routineId = routineId
+    )
+
+    @Test
+    fun `un evento de Deporte guarda su rutina y al editarlo sin decir nada la conserva`() = runTest {
+        saveGym(id = "gym", routineId = "legs")
+        saveGym(id = "gym")
+
+        assertEquals("legs", events.events.value.getValue("gym").routineId)
+    }
+
+    @Test
+    fun `la rutina se quita con vacio o al dejar de ser Deporte`() = runTest {
+        saveGym(id = "a", routineId = "legs")
+        saveGym(id = "a", routineId = "")
+        saveGym(id = "b", routineId = "legs")
+        saveGym(id = "b", category = "Ocio")
+
+        assertNull(events.events.value.getValue("a").routineId)
+        assertNull(events.events.value.getValue("b").routineId)
+    }
+
+    // endregion
 }

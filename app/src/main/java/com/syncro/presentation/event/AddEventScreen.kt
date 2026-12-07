@@ -38,6 +38,9 @@ import com.syncro.domain.model.suggestEventCategory
 import com.syncro.domain.model.defaultReminderFor
 import com.syncro.domain.model.suggestedSubtasksFor
 import com.syncro.domain.model.SPORT_CATEGORY
+import com.syncro.domain.model.WorkoutRoutine
+import com.syncro.domain.model.routineForTitle
+import com.syncro.presentation.workouts.EventWorkoutsViewModel
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.EventGuest
 import com.syncro.domain.model.canEditGuests
@@ -75,9 +78,12 @@ fun AddEventScreen(
     initialTitle: String? = null,
     onDismiss: () -> Unit,
     viewModel: com.syncro.presentation.home.HomeViewModel = hiltViewModel(),
-    guestsViewModel: GuestSuggestionsViewModel = hiltViewModel()
+    guestsViewModel: GuestSuggestionsViewModel = hiltViewModel(),
+    workoutsViewModel: EventWorkoutsViewModel = hiltViewModel()
 ) {
     val guestSuggestions by guestsViewModel.suggestions.collectAsState()
+    // Las rutinas para enlazar a un entreno; null con el módulo Entrenos apagado
+    val workoutLinks by workoutsViewModel.links.collectAsState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -95,7 +101,8 @@ fun AddEventScreen(
             initialTitle = initialTitle,
             onDismiss = onDismiss,
             guestSuggestions = guestSuggestions,
-            onSave = { title, desc, loc, date, endDate, start, end, catText, catCol, priority, subs, repeat, scope, reminder, guests ->
+            routines = workoutLinks?.routines,
+            onSave = { title, desc, loc, date, endDate, start, end, catText, catCol, priority, subs, repeat, scope, reminder, guests, routineId ->
                 viewModel.saveDetailedEvent(
                     id = eventToEdit?.id,
                     title = title,
@@ -112,7 +119,8 @@ fun AddEventScreen(
                     repeat = repeat,
                     scope = scope,
                     reminderMinutes = reminder,
-                    guests = guests
+                    guests = guests,
+                    routineId = routineId
                 )
                 onDismiss()
             }
@@ -150,7 +158,10 @@ fun AddEventContent(
     onDismiss: () -> Unit,
     // A quién se suele invitar (chips de "Compartir con")
     guestSuggestions: List<String> = emptyList(),
-    onSave: (String, String?, String?, LocalDate, LocalDate, LocalTime, LocalTime, String, Color, Priority?, List<String>, Recurrence?, RepeatScope, Int?, List<String>) -> Unit
+    // Rutinas de Entrenos para enlazar a uno de Deporte; null = módulo Entrenos apagado
+    routines: List<WorkoutRoutine>? = null,
+    // El último: la rutina enlazada ("" = ninguna)
+    onSave: (String, String?, String?, LocalDate, LocalDate, LocalTime, LocalTime, String, Color, Priority?, List<String>, Recurrence?, RepeatScope, Int?, List<String>, String) -> Unit
 ) {
     var title by remember { mutableStateOf(eventToEdit?.title ?: initialTitle.orEmpty()) }
     var description by remember { mutableStateOf(eventToEdit?.description ?: "") }
@@ -165,7 +176,8 @@ fun AddEventContent(
     fun onTitleChange(newTitle: String) {
         title = newTitle
         if (categoryChosenByHand) return
-        val suggested = suggestEventCategory(newTitle)
+        // El nombre de una rutina ("Pierna") también es un entreno
+        val suggested = suggestEventCategory(newTitle) ?: SPORT_CATEGORY.takeIf { routineForTitle(newTitle, routines.orEmpty()) != null }
         when {
             suggested != null -> {
                 selectedCategory = suggested
@@ -178,6 +190,12 @@ fun AddEventContent(
             }
         }
     }
+    // Rutina del entreno (solo Deporte): en uno nuevo sale del título ("Pierna" → la rutina Pierna)
+    // hasta que se elige a mano; al editar se respeta la que tiene
+    var routineChosenByHand by remember { mutableStateOf(eventToEdit != null) }
+    var manualRoutineId by remember { mutableStateOf(eventToEdit?.routineId) }
+    val routineFromTitle = if (routineChosenByHand) null else routineForTitle(title, routines.orEmpty())
+    val effectiveRoutineId = if (routineChosenByHand) manualRoutineId else routineFromTitle?.id
     var selectedPriority by remember { mutableStateOf(eventToEdit?.priority ?: Priority.MEDIUM) }
     var isAllDay by remember { mutableStateOf(eventToEdit?.isAllDay == true) }
 
@@ -256,7 +274,8 @@ fun AddEventContent(
         repeat,
         scope,
         reminderMinutes,
-        guests.map { it.email }
+        guests.map { it.email },
+        effectiveRoutineId.takeIf { selectedCategory == SPORT_CATEGORY }.orEmpty()
     )
 
     fun onSaveClick() {
@@ -408,12 +427,19 @@ fun AddEventContent(
                 }
             }
 
-            // Deporte: los ejercicios no van en las subtareas, van en las rutinas de Entrenos
-            if (selectedCategory == SPORT_CATEGORY) {
-                Text(
-                    "🏋️ Los ejercicios, con sus series, kg y repeticiones, van en tus rutinas: abre el evento y pulsa «Empezar entreno»",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            // Deporte: los ejercicios no van en las subtareas, van en una rutina de Entrenos enlazada,
+            // y salen en el evento para ir marcando las series
+            if (selectedCategory == SPORT_CATEGORY && routines != null) {
+                RoutinePicker(
+                    routines = routines,
+                    selectedId = effectiveRoutineId,
+                    fromTitle = routineFromTitle != null,
+                    onSelect = { routine ->
+                        routineChosenByHand = true
+                        manualRoutineId = routine?.id
+                        // Sin título, el de la rutina ("Empuje")
+                        if (routine != null && title.isBlank()) title = routine.name
+                    }
                 )
             }
 
@@ -724,6 +750,66 @@ private fun CategoryChips(categories: List<CategoryItem>, selected: String, onSe
                 )
             )
         }
+    }
+}
+
+/**
+ * "Rutina" de un evento de Deporte: "Ninguna" o una de las del usuario. Sus ejercicios salen luego
+ * en la tarjeta del evento para ir marcando las series. Sin rutinas, explica dónde se crean.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RoutinePicker(
+    routines: List<WorkoutRoutine>,
+    selectedId: String?,
+    fromTitle: Boolean,
+    onSelect: (WorkoutRoutine?) -> Unit
+) {
+    val color = Pink500
+    if (routines.isEmpty()) {
+        Text(
+            "🏋️ Crea tus rutinas en Entrenos y podrás añadirlas aquí: sus ejercicios saldrán en el evento para ir marcando las series",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        return
+    }
+    Column {
+        SectionTitle(Icons.Rounded.FitnessCenter, "Rutina")
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (listOf<WorkoutRoutine?>(null) + routines).forEach { routine ->
+                val isSelected = routine?.id == selectedId
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onSelect(routine) },
+                    label = {
+                        Text(
+                            routine?.let { "${it.name} · ${it.exercises.size}" } ?: "Ninguna",
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = color.copy(alpha = 0.18f),
+                        selectedLabelColor = color
+                    ),
+                    border = FilterChipDefaults.filterChipBorder(
+                        enabled = true,
+                        selected = isSelected,
+                        borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                        selectedBorderColor = color.copy(alpha = 0.6f)
+                    )
+                )
+            }
+        }
+        Text(
+            if (fromTitle) "✨ Elegida por el título · sus ejercicios salen en el evento para marcar las series"
+            else "Sus ejercicios salen en el evento para ir marcando las series mientras entrenas",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp)
+        )
     }
 }
 

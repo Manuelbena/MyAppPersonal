@@ -80,7 +80,8 @@ class RepeatSeriesRepositoryImpl @Inject constructor(
                 categoryColor = item.categoryColor.argb,
                 priority = item.priority?.name,
                 subtasks = item.subtasks.joinToString("\n") { it.title },
-                guests = encodeGuests(item.guests)
+                guests = encodeGuests(item.guests),
+                routineId = item.routineId
             )
             is SyncroItem.Note -> error("Las notas no se repiten")
         }
@@ -120,7 +121,8 @@ class RepeatSeriesRepositoryImpl @Inject constructor(
                 seriesId = id,
                 repeat = recurrence,
                 reminderMinutes = reminderMinutes,
-                guests = decodeGuests(guests)
+                guests = decodeGuests(guests),
+                routineId = routineId
             )
             else -> return null
         }

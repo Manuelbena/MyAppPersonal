@@ -14,6 +14,9 @@ import androidx.compose.ui.unit.dp
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.model.startDateTime
 import com.syncro.domain.model.isWorkout
+import com.syncro.domain.model.EventWorkout
+import com.syncro.presentation.workouts.EventWorkoutActions
+import com.syncro.presentation.workouts.EventWorkoutSection
 import com.syncro.domain.model.isShared
 import com.syncro.domain.model.organizer
 import androidx.compose.ui.text.font.FontWeight
@@ -45,7 +48,10 @@ fun EventDetailSheet(
     // Si se repite: borrar también las siguientes repeticiones
     onDeleteFollowing: () -> Unit = {},
     // Evento de Deporte: abrir Entrenos para empezar la rutina unida a él (null = no se ofrece)
-    onStartWorkout: (() -> Unit)? = null
+    onStartWorkout: (() -> Unit)? = null,
+    // Su entreno (rutina enlazada, en curso o hecho) y lo que se hace con él; null = ninguno
+    workout: EventWorkout? = null,
+    workoutActions: EventWorkoutActions? = null
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -65,7 +71,9 @@ fun EventDetailSheet(
             onShare = onShare,
             onDelete = onDelete,
             onDeleteFollowing = onDeleteFollowing,
-            onStartWorkout = onStartWorkout
+            onStartWorkout = onStartWorkout,
+            workout = workout,
+            workoutActions = workoutActions
         )
     }
 }
@@ -80,7 +88,10 @@ fun EventDetailContent(
     onDelete: () -> Unit,
     onDeleteFollowing: () -> Unit = {},
     // Evento de Deporte: abrir Entrenos para empezar la rutina unida a él (null = no se ofrece)
-    onStartWorkout: (() -> Unit)? = null
+    onStartWorkout: (() -> Unit)? = null,
+    // Su entreno (rutina enlazada, en curso o hecho) y lo que se hace con él; null = ninguno
+    workout: EventWorkout? = null,
+    workoutActions: EventWorkoutActions? = null
 ) {
     // Igual que en la tarjeta: verde si está completado, si no el color de la categoría
     val accent = if (event.isCompleted) Emerald500 else event.categoryColor.toColor()
@@ -121,7 +132,14 @@ fun EventDetailContent(
             modifier = Modifier.padding(horizontal = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            if (event.isWorkout && !event.isCompleted && onStartWorkout != null) {
+            if (workout != null && workoutActions != null) {
+                Column {
+                    SectionTitle(Icons.Rounded.FitnessCenter, "Entreno", trailing = "${workout.doneSets}/${workout.totalSets} series")
+                    DetailCard {
+                        EventWorkoutSection(workout, accent, workoutActions, Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    }
+                }
+            } else if (event.isWorkout && !event.isCompleted && onStartWorkout != null) {
                 Button(
                     onClick = onStartWorkout,
                     colors = ButtonDefaults.buttonColors(containerColor = accent),

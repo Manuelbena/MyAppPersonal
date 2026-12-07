@@ -69,7 +69,9 @@ data class HomeSettings(
     /** Las tareas de días anteriores sin hacer, con "Pasar a hoy". */
     val showOverdue: Boolean = true,
     /** Los entrenos de la semana y la racha de semanas seguidas entrenando. */
-    val showWorkouts: Boolean = true
+    val showWorkouts: Boolean = true,
+    /** Las estadísticas de organización, dinero y deporte, al final de Inicio. */
+    val showStats: Boolean = true
 )
 
 /** Ajustes de la app que afectan a la lógica (el tema es solo de la interfaz y va aparte). */

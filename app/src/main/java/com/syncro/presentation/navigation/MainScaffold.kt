@@ -335,6 +335,7 @@ fun MainScaffold(
                              onQuickTaskOpened = onAddTaskOpened,
                              onNavigateToNotes = { navController.navigate(AppScreen.NotesList.route) },
                              onNavigateToSavings = { navigateToTab(AppScreen.Savings) },
+                             savingsEnabled = modules.savings,
                              onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) },
                              onOpenWorkouts = openWorkouts.takeIf { modules.workouts }
                          )

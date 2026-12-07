@@ -416,6 +416,13 @@ fun SettingsContent(
                             checked = home.showNotes,
                             onCheckedChange = { on -> onHomeChange { it.copy(showNotes = on) } }
                         )
+                        SettingsDivider()
+                        SwitchRow(
+                            title = "Estadísticas",
+                            subtitle = "Cómo vas en organización, dinero y deporte, al final de Inicio",
+                            checked = home.showStats,
+                            onCheckedChange = { on -> onHomeChange { it.copy(showStats = on) } }
+                        )
                     }
 
                     SettingsPage.ASSISTANT -> SettingsCard {
@@ -698,6 +705,7 @@ private fun homeSummary(home: HomeSettings, assistant: AssistantSettings): Strin
     "Entrenos".takeIf { home.showWorkouts },
     "Racha".takeIf { home.showStreak },
     "Huecos".takeIf { home.showFreeGaps },
+    "Estadísticas".takeIf { home.showStats },
     "Notas".takeIf { home.showNotes }
 ).joinToString(" · ").ifEmpty { "Solo tu agenda" }
 
