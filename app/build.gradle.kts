@@ -139,4 +139,6 @@ dependencies {
     implementation("com.google.auth:google-auth-library-oauth2-http:1.23.0")
     // Leer el texto de la foto de un ticket en el propio móvil (modelo incluido en la app: sin red ni coste)
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Gemini Nano en el propio móvil (Android AICore): entender el chat en los móviles que lo tienen
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 }

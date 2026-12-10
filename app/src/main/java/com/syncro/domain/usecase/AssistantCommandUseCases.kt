@@ -16,6 +16,7 @@ import com.syncro.domain.model.proposalText
 import com.syncro.domain.model.savingsOffText
 import com.syncro.domain.model.titleMatches
 import com.syncro.domain.model.whenAnswer
+import com.syncro.domain.model.Interpretation
 import com.syncro.domain.repository.CommandInterpreter
 import com.syncro.domain.repository.MovementRepository
 import com.syncro.domain.repository.NoteRepository
@@ -37,7 +38,7 @@ import javax.inject.Inject
 
 /** Lo que entiende el intérprete (reglas hoy; un modelo en el móvil mañana). */
 class InterpretCommandUseCase @Inject constructor(private val interpreter: CommandInterpreter) {
-    suspend operator fun invoke(text: String, at: LocalDateTime): AssistantCommand = interpreter.interpret(text, at)
+    suspend operator fun invoke(text: String, at: LocalDateTime): Interpretation = interpreter.interpret(text, at)
 }
 
 /** Las tareas y eventos sin hacer, de hace un mes a dentro de un año, cuyo título encaja con [query]. */

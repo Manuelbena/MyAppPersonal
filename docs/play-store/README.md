@@ -46,6 +46,7 @@ Lo que el código hace hoy:
 | Lo que se escribe o dicta en el chat del asistente | **No** (lo entienden reglas en el móvil). El dictado lo hace el servicio de voz del sistema, fuera de la app | Solo en el móvil, una semana | Apuntar, mover y contestar |
 | Fotos de tickets ("Leer un ticket") | **No**: ML Kit lee el texto en el móvil (modelo incluido) | Caché de la app hasta la siguiente foto | Rellenar el gasto |
 | Métricas técnicas de ML Kit (modelo de móvil, rendimiento) | Puede que sí, las envía la librería de Google | Google | Diagnóstico de ML Kit, sin la foto ni el texto |
+| Frases del chat con "IA en el móvil" (Gemini Nano) | **No**: se procesan en el móvil con AICore | Nada nuevo: la frase ya se guarda una semana en el móvil | Entender lo que se escribe o dicta |
 
 Respuestas recomendadas:
 
@@ -74,6 +75,10 @@ Respuestas recomendadas:
 - **Publicidad / analítica / SDK de terceros que recojan datos**: ninguno. La librería In-App Updates
   de Google Play (`app-update-ktx`) solo pregunta a la tienda si hay versión nueva y no envía datos
   del usuario; revisa al rellenar el formulario si Play pide declararla (es una librería de Google Play).
+- **Gemini Nano (ML Kit GenAI Prompt API, opcional en Ajustes > Asistente)**: la frase del chat se
+  procesa en el móvil con Android AICore y no sale de él; Google descarga el modelo y puede recoger
+  métricas técnicas como en el resto de ML Kit. Se aplican las *ML Kit GenAI API Additional Terms of
+  Service*: revísalas antes de publicar. Solo funciona con la app delante y en móviles compatibles.
 - **ML Kit (reconocimiento de texto de los tickets)**: la foto y el texto no salen del móvil, pero
   la librería puede enviar a Google métricas técnicas (modelo del móvil, versión, si la lectura
   funcionó). Google indica en su documentación de ML Kit cómo declararlo en Data safety; normalmente

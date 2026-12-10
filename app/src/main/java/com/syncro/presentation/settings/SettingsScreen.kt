@@ -85,10 +85,12 @@ fun SettingsScreen(
     onOpenMailDigest: () -> Unit = {},
     // Abrir directamente en un apartado (p. ej. "Tus datos" desde el recordatorio de copia del chat)
     initialPage: SettingsPage? = null,
-    viewModel: SettingsViewModel = hiltViewModel()
+    viewModel: SettingsViewModel = hiltViewModel(),
+    aiViewModel: OnDeviceAiViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsState()
+    val onDeviceAi by aiViewModel.state.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     // El permiso se puede cambiar en los ajustes del sistema: se vuelve a mirar al volver
     var notificationsAllowed by remember { mutableStateOf(context.notificationsAllowed()) }
@@ -152,6 +154,8 @@ fun SettingsScreen(
             onOpenLegal = onOpenLegal,
             onOpenOnboarding = onOpenOnboarding,
             onOpenMailDigest = onOpenMailDigest,
+            onDeviceAi = onDeviceAi,
+            onDownloadOnDeviceAi = aiViewModel::download,
             initialPage = initialPage,
             onExportCsv = { csvLauncher.launch("syncro-movimientos-$today.csv") },
             onBackup = { backupLauncher.launch("syncro-copia-$today.json") },
@@ -215,6 +219,9 @@ fun SettingsContent(
     onExportCsv: () -> Unit = {},
     onBackup: () -> Unit = {},
     onRestore: () -> Unit = {},
+    // Gemini Nano (Asistente); null en las pruebas y donde no se pregunta a Android
+    onDeviceAi: OnDeviceAiUi? = null,
+    onDownloadOnDeviceAi: () -> Unit = {},
     initialPage: SettingsPage? = null,
     modifier: Modifier = Modifier
 ) {
@@ -418,7 +425,18 @@ fun SettingsContent(
                         )
                     }
 
-                    SettingsPage.ASSISTANT -> SettingsCard {
+                    SettingsPage.ASSISTANT -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    onDeviceAi?.let { ai ->
+                        SettingsCard {
+                            OnDeviceAiCard(
+                                ui = ai,
+                                enabled = assistant.onDeviceAiEnabled,
+                                onEnabledChange = { on -> onAssistantChange { it.copy(onDeviceAiEnabled = on) } },
+                                onDownload = onDownloadOnDeviceAi
+                            )
+                        }
+                    }
+                    SettingsCard {
                         SwitchRow(
                             title = "Frase del día",
                             subtitle = "Cada mañana te escribe una frase para empezar el día con ganas",
@@ -501,6 +519,7 @@ fun SettingsContent(
                                 }
                             )
                         }
+                    }
                     }
 
                     SettingsPage.DATA -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -694,6 +713,7 @@ private fun assistantSummary(assistant: AssistantSettings, modules: AppModules):
     "Entrenos".takeIf { assistant.workoutsEnabled },
     "Semana".takeIf { assistant.replanEnabled },
     "Seguimiento".takeIf { assistant.followUpsEnabled },
+    "IA en el móvil".takeIf { assistant.onDeviceAiEnabled },
     "Suscripciones".takeIf { assistant.leaksEnabled },
     assistant.paydayDay?.takeIf { modules.savings }?.let { "Nómina día $it" }
 ).joinToString(" · ").ifEmpty { "Sin preguntas" }

@@ -43,6 +43,7 @@ class SettingsRepositoryImpl @Inject constructor(
     private val LEAKS_ENABLED = booleanPreferencesKey("assistant_leaks_enabled")
     private val REPLAN_ENABLED = booleanPreferencesKey("assistant_replan_enabled")
     private val FOLLOW_UPS_ENABLED = booleanPreferencesKey("assistant_follow_ups_enabled")
+    private val ON_DEVICE_AI_ENABLED = booleanPreferencesKey("assistant_on_device_ai_enabled")
     private val DAILY_QUOTE_ENABLED = booleanPreferencesKey("assistant_daily_quote_enabled")
     private val HOME_SAVINGS_ENABLED = booleanPreferencesKey("home_savings_enabled")
     private val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
@@ -75,6 +76,7 @@ class SettingsRepositoryImpl @Inject constructor(
                 leaksEnabled = prefs[LEAKS_ENABLED] ?: defaults.assistant.leaksEnabled,
                 replanEnabled = prefs[REPLAN_ENABLED] ?: defaults.assistant.replanEnabled,
                 followUpsEnabled = prefs[FOLLOW_UPS_ENABLED] ?: defaults.assistant.followUpsEnabled,
+                onDeviceAiEnabled = prefs[ON_DEVICE_AI_ENABLED] ?: defaults.assistant.onDeviceAiEnabled,
                 dailyQuoteEnabled = prefs[DAILY_QUOTE_ENABLED] ?: defaults.assistant.dailyQuoteEnabled,
                 homeSavingsEnabled = prefs[HOME_SAVINGS_ENABLED] ?: defaults.assistant.homeSavingsEnabled
             ),
@@ -109,6 +111,7 @@ class SettingsRepositoryImpl @Inject constructor(
             prefs[LEAKS_ENABLED] = settings.assistant.leaksEnabled
             prefs[REPLAN_ENABLED] = settings.assistant.replanEnabled
             prefs[FOLLOW_UPS_ENABLED] = settings.assistant.followUpsEnabled
+            prefs[ON_DEVICE_AI_ENABLED] = settings.assistant.onDeviceAiEnabled
             prefs[DAILY_QUOTE_ENABLED] = settings.assistant.dailyQuoteEnabled
             prefs[HOME_SAVINGS_ENABLED] = settings.assistant.homeSavingsEnabled
             prefs[ONBOARDING_COMPLETED] = settings.onboardingCompleted

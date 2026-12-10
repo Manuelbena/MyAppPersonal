@@ -122,8 +122,10 @@ fun AssistantMainScreen(
     val messages = state?.conversation?.messages
     LaunchedEffect(messages) { if (messages != null) viewModel.markAllRead() }
 
+    val thinking by viewModel.thinking.collectAsState()
     AssistantChatContent(
         conversation = state?.conversation,
+        thinking = thinking,
         today = state?.today,
         firstSelectableDay = viewModel.firstSelectableDay(),
         onReply = { reply, selectedTaskIds, messageId ->
@@ -196,7 +198,9 @@ fun AssistantChatContent(
     onInputChange: (String) -> Unit = {},
     onSend: (() -> Unit)? = null,
     onVoice: (() -> Unit)? = null,
-    inputFocus: androidx.compose.ui.focus.FocusRequester? = null
+    inputFocus: androidx.compose.ui.focus.FocusRequester? = null,
+    /** Lo que se acaba de enviar y aún se está entendiendo: se ve con "Pensando…". */
+    thinking: String? = null
 ) {
     // Con la caja de escribir, la lista deja sitio solo para ella (la caja ya va sobre la barra de abajo)
     val listBottom = if (onSend != null) 16.dp else 140.dp
@@ -211,9 +215,10 @@ fun AssistantChatContent(
 
     // Al abrir, directamente al final; al llegar un mensaje nuevo, baja hasta él como en cualquier chat
     var scrolledToEnd by remember { mutableStateOf(false) }
-    LaunchedEffect(messages.lastOrNull()?.id, messages.size) {
+    LaunchedEffect(messages.lastOrNull()?.id, messages.size, thinking) {
         if (messages.isEmpty()) return@LaunchedEffect
-        if (scrolledToEnd) listState.animateScrollToItem(messages.lastIndex) else listState.scrollToItem(messages.lastIndex)
+        val last = if (thinking != null) messages.size else messages.lastIndex
+        if (scrolledToEnd) listState.animateScrollToItem(last) else listState.scrollToItem(last)
         scrolledToEnd = true
     }
 
@@ -308,6 +313,9 @@ fun AssistantChatContent(
                                 }
                             }
                         }
+                    }
+                    if (thinking != null) {
+                        item(key = "thinking") { ThinkingRows(thinking, Modifier.animateItem()) }
                     }
                 }
             }
@@ -447,6 +455,44 @@ private fun ChatHeader(canClear: Boolean, onClearClick: () -> Unit) {
                 onClick = onClearClick,
                 contentDescription = "Vaciar el chat"
             )
+        }
+    }
+}
+
+/** Lo que se acaba de enviar y, debajo, el asistente "pensando" mientras lo entiende. */
+@Composable
+private fun ThinkingRows(text: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Box(Modifier.fillMaxWidth().padding(top = 12.dp), contentAlignment = Alignment.CenterEnd) {
+            Surface(
+                modifier = Modifier.widthIn(max = 320.dp),
+                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 4.dp, bottomEnd = 18.dp, bottomStart = 18.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shadowElevation = 1.dp
+            ) {
+                Text(
+                    text,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            MascotAvatar(size = CHAT_AVATAR_SIZE)
+            Spacer(Modifier.width(8.dp))
+            Surface(
+                shape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 1.dp
+            ) {
+                Text(
+                    "Pensando…",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

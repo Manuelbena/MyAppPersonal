@@ -42,7 +42,12 @@ data class AssistantSettings(
     val replanEnabled: Boolean = true,
     /** Preguntar cómo va algo grande que se acerca (un evento con varias subtareas). */
     val followUpsEnabled: Boolean = true,
-    /** Mostrar la frase del día en Inicio. */
+    /**
+     * Entender el chat con la IA del propio móvil (Gemini Nano, solo en algunos móviles; nada sale
+     * del móvil). Apagado de fábrica: hay que descargar el modelo.
+     */
+    val onDeviceAiEnabled: Boolean = false,
+    /** Que el asistente diga la frase del día cada mañana en el chat. */
     val dailyQuoteEnabled: Boolean = true,
     /** Mostrar en Inicio el balance del mes y si algún presupuesto va justo. Apagado de fábrica: es dinero. */
     val homeSavingsEnabled: Boolean = false,

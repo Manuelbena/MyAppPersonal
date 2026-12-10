@@ -525,3 +525,15 @@ fun spokenItem(text: String, today: LocalDate, fallback: LocalDate): SpokenItem?
         ?: start.plusMinutes(DEFAULT_EVENT_MINUTES)
     return SpokenItem.Event(title, date, time.first, end.toLocalDate(), end.toLocalTime(), location, category)
 }
+
+/**
+ * La fecha y la hora de unas palabras sueltas ("el jueves", "a las 5", "de 9 a 11"), con las mismas
+ * reglas que el resto del chat. Lo usa el modelo del móvil, que copia las palabras y deja aquí las
+ * cuentas (un modelo pequeño se equivoca contando días).
+ */
+internal fun whenFromWords(words: String, today: LocalDate, past: Boolean): Pair<LocalDate?, Pair<LocalTime, LocalTime?>?> {
+    val scanner = Scanner(words)
+    val time = scanner.takeTime()
+    val date = scanner.takeDate(today, past)
+    return date to time
+}

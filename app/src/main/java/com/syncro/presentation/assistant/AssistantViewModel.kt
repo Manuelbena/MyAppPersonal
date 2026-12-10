@@ -94,6 +94,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -591,6 +592,10 @@ class AssistantViewModel @Inject constructor(
     // region Lo que se escribe en el chat
 
     /** "Cambiar": el texto vuelve a la caja de escribir para corregirlo. */
+    // Lo que se está entendiendo ahora (con Gemini Nano tarda un par de segundos): el chat lo enseña mientras
+    private val _thinking = MutableStateFlow<String?>(null)
+    val thinking: StateFlow<String?> = _thinking.asStateFlow()
+
     private val _editRequests = kotlinx.coroutines.channels.Channel<String>(kotlinx.coroutines.channels.Channel.CONFLATED)
     val editRequests: kotlinx.coroutines.flow.Flow<String> = _editRequests.receiveAsFlow()
 
@@ -602,17 +607,23 @@ class AssistantViewModel @Inject constructor(
         val clean = text.trim()
         if (clean.isEmpty()) return
         val now = LocalDateTime.now(clock)
+        _thinking.value = clean
         viewModelScope.launch {
-            val reply = replyToCommand(interpretCommand(clean, now))
-            preferences.saveCommandExchange(
-                CommandExchange(
-                    id = java.util.UUID.randomUUID().toString(),
-                    text = clean,
-                    at = now,
-                    reply = reply.text,
-                    status = if (reply.needsConfirmation) ExchangeStatus.PROPOSED else ExchangeStatus.ANSWERED
+            try {
+                val interpretation = interpretCommand(clean, now)
+                val reply = replyToCommand(interpretation.command)
+                preferences.saveCommandExchange(
+                    CommandExchange(
+                        id = java.util.UUID.randomUUID().toString(),
+                        text = clean,
+                        at = now,
+                        reply = if (interpretation.byOnDeviceAi) reply.text + ON_DEVICE_AI_NOTE else reply.text,
+                        status = if (reply.needsConfirmation) ExchangeStatus.PROPOSED else ExchangeStatus.ANSWERED
+                    )
                 )
-            )
+            } finally {
+                if (_thinking.value == clean) _thinking.value = null
+            }
         }
     }
 
@@ -624,7 +635,7 @@ class AssistantViewModel @Inject constructor(
                 ChatReply.COMMAND_DO -> {
                     if (exchange.status != ExchangeStatus.PROPOSED) return@launch
                     // Se vuelve a entender con la hora en que se dijo: "mañana" sigue siendo ese mañana
-                    val command = interpretCommand(exchange.text, exchange.at) as? AssistantCommand.Action ?: return@launch
+                    val command = interpretCommand(exchange.text, exchange.at).command as? AssistantCommand.Action ?: return@launch
                     executeCommand(command).fold(
                         onSuccess = { outcome ->
                             preferences.saveCommandExchange(
@@ -738,5 +749,8 @@ class AssistantViewModel @Inject constructor(
 
         /** Como mucho una consulta a Google Play cada media hora, aunque se entre y salga de la app. */
         const val UPDATE_CHECK_INTERVAL_MS = 30 * 60 * 1000L
+
+        /** Bajo lo que entendió Gemini Nano, para que se vea que lo ha entendido la IA del móvil. */
+        const val ON_DEVICE_AI_NOTE = "\n\n✨ Entendido con Gemini Nano, en tu móvil"
     }
 }

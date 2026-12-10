@@ -44,7 +44,9 @@ import com.syncro.domain.repository.SavingsAccountRepository
 import com.syncro.domain.repository.SavingsTargetRepository
 import com.syncro.domain.repository.WorkoutRepository
 import com.syncro.domain.repository.CommandInterpreter
-import com.syncro.data.assistant.RuleBasedCommandInterpreter
+import com.syncro.data.assistant.OnDeviceCommandInterpreter
+import com.syncro.data.ai.GeminiNanoRepository
+import com.syncro.domain.repository.OnDeviceAiRepository
 import com.syncro.domain.repository.EventRepository
 import com.syncro.domain.repository.GoogleSyncRepository
 import com.syncro.domain.repository.MovementRepository
@@ -153,9 +155,14 @@ object AppModule {
         return WorkoutRepositoryImpl(db.workoutDao)
     }
 
-    // El chat entiende lo que se escribe con reglas en español (gratis, sin red); aquí se cambiaría por un modelo en el móvil
+    // El chat entiende lo que se escribe con Gemini Nano en los móviles que lo tienen (si se activa)
+    // y, si no, con las reglas en español de siempre (gratis, sin red)
     @Provides
-    fun provideCommandInterpreter(): CommandInterpreter = RuleBasedCommandInterpreter()
+    fun provideCommandInterpreter(interpreter: OnDeviceCommandInterpreter): CommandInterpreter = interpreter
+
+    @Provides
+    @Singleton
+    fun provideOnDeviceAiRepository(repository: GeminiNanoRepository): OnDeviceAiRepository = repository
 
     @Provides
     @Singleton

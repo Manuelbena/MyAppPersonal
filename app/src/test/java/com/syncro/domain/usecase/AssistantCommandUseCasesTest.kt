@@ -74,7 +74,7 @@ class AssistantCommandUseCasesTest {
         moveTasks, reschedule
     )
 
-    private suspend fun action(text: String) = interpret(text, DAY.atTime(10, 0)) as AssistantCommand.Action
+    private suspend fun action(text: String) = interpret(text, DAY.atTime(10, 0)).command as AssistantCommand.Action
 
     @Test
     fun `proponer no guarda nada`() = runTest {
@@ -122,7 +122,7 @@ class AssistantCommandUseCasesTest {
         settings.current.value = AppSettings(modules = AppModules(savings = false))
 
         val expense = reply(action("gasté 12,50 en el súper"))
-        val question = reply(interpret("¿cuánto gasté en ocio en octubre?", DAY.atTime(10, 0)))
+        val question = reply(interpret("¿cuánto gasté en ocio en octubre?", DAY.atTime(10, 0)).command)
 
         assertFalse(expense.needsConfirmation)
         assertTrue(expense.text.contains("Ahorros apagado"))
@@ -178,8 +178,8 @@ class AssistantCommandUseCasesTest {
         notes.insertNote(aNote(id = "n", title = "Piso", content = "Llamar a la agencia del piso de Ruzafa el lunes"))
         log.calls.clear()
 
-        val notesReply = reply(interpret("¿Qué apunté sobre el piso?", DAY.atTime(10, 0)))
-        val unknown = reply(interpret("¿Qué tiempo hace?", DAY.atTime(10, 0)))
+        val notesReply = reply(interpret("¿Qué apunté sobre el piso?", DAY.atTime(10, 0)).command)
+        val unknown = reply(interpret("¿Qué tiempo hace?", DAY.atTime(10, 0)).command)
 
         assertTrue(notesReply.text.startsWith("Tienes 1 nota sobre «piso»:"))
         assertFalse(notesReply.needsConfirmation)
