@@ -33,6 +33,12 @@ import androidx.compose.ui.platform.LocalDensity
  */
 val LocalFloatingNavSpace = compositionLocalOf { 120.dp }
 
+/**
+ * Lo que ocupa la barra del coach del entreno en curso encima de la de navegación (0 sin entreno):
+ * los botones flotantes ("+") y la caja del chat se suben eso para que no los tape.
+ */
+val LocalCoachBarSpace = compositionLocalOf { 0.dp }
+
 @Composable
 fun FloatingBottomNav(
     items: List<AppScreen>,

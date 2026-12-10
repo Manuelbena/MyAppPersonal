@@ -14,7 +14,7 @@ import com.syncro.data.local.dao.UserDao
 import com.syncro.data.repository.AccountDataRepositoryImpl
 import com.syncro.data.repository.BudgetRepositoryImpl
 import com.syncro.data.repository.DailyFocusRepositoryImpl
-import com.syncro.data.repository.DailyQuoteRepositoryImpl
+import com.syncro.data.repository.RestTimerRepositoryImpl
 import com.syncro.data.repository.CalendarFilterRepositoryImpl
 import com.syncro.data.repository.SettingsRepositoryImpl
 import com.syncro.data.repository.SavingsAccountRepositoryImpl
@@ -37,7 +37,7 @@ import com.syncro.domain.repository.BackupCodec
 import com.syncro.domain.repository.BudgetRepository
 import com.syncro.domain.repository.ConnectivityRepository
 import com.syncro.domain.repository.DailyFocusRepository
-import com.syncro.domain.repository.DailyQuoteRepository
+import com.syncro.domain.repository.RestTimerRepository
 import com.syncro.domain.repository.CalendarFilterRepository
 import com.syncro.domain.repository.SettingsRepository
 import com.syncro.domain.repository.SavingsAccountRepository
@@ -181,7 +181,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideDailyQuoteRepository(impl: DailyQuoteRepositoryImpl): DailyQuoteRepository = impl
+    fun provideRestTimerRepository(impl: RestTimerRepositoryImpl): RestTimerRepository = impl
 
     @Provides
     @Singleton

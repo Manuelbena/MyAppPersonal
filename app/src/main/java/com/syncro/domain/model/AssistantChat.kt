@@ -106,6 +106,7 @@ data class AssistantConversation(val messages: List<ChatMessage>) {
  * @param habitAnswers lo contestado a esas propuestas (las recientes)
  * @param update versión nueva en la tienda: va al final, es lo más nuevo
  * @param updateDismissed si a esa versión ya se contestó "Más tarde"
+ * @param quoteDays los días cuya frase va en el chat (hoy y las que ya salieron esta semana)
  * @param clearedIds mensajes que el usuario borró al vaciar el chat (no vuelven a salir)
  * @param today hoy: ningún mensaje lleva un día posterior (el repaso de la noche se pregunta hoy
  *   aunque se ordene con mañana); null para no poner días
@@ -143,6 +144,8 @@ fun assistantConversation(
     // Recordatorio de copia de seguridad de este mes y lo contestado
     backup: BackupReminder? = null,
     backupAnswer: BackupAnswer? = null,
+    // La frase del día, lo primero de cada día
+    quoteDays: List<LocalDate> = emptyList(),
     clearedIds: Set<String> = emptySet(),
     today: LocalDate? = null
 ): AssistantConversation {
@@ -206,6 +209,8 @@ fun assistantConversation(
     }
     // La copia de seguridad, detrás de lo demás de hoy (no corre prisa)
     backup?.let { reminder -> today?.let { blocks += Moment(it, BACKUP_ORDER) to backupMessages(reminder, backupAnswer) } }
+    // La frase del día, lo primero de su día: para arrancar con buen pie
+    quoteDays.forEach { blocks += Moment(it, QUOTE_ORDER) to listOf(quoteMessage(it)) }
     // Lo que se escribió en el chat, en el día en que se escribió
     commands.forEach { blocks += Moment(it.at.toLocalDate(), COMMAND_ORDER) to commandMessages(it) }
     blocks.sortedWith(compareBy({ it.first.day }, { it.first.order })).forEach { (moment, block) ->
@@ -235,6 +240,7 @@ private const val LEAK_ORDER = 8
 private const val FOLLOW_UP_ORDER = 9
 private const val BACKUP_ORDER = 9
 private const val COMMAND_ORDER = 10
+private const val QUOTE_ORDER = -3
 private const val WEEK_ORDER = -2
 private const val PAYDAY_ORDER = -1
 private const val LEFTOVERS_ORDER = 0
@@ -706,6 +712,18 @@ private const val ID_USER_ANSWER = "user_digest_answer"
 private const val ID_DIGEST_ACCEPTED = "digest_accepted"
 private const val ID_DIGEST_BLOCKED = "digest_blocked"
 private const val ID_DIGEST_DECLINED = "digest_declined"
+
+// region Frase del día
+
+/** Una por día: la de mañana es otro mensaje. */
+fun quoteMessageId(date: LocalDate) = "quote-$date"
+
+private fun quoteMessage(date: LocalDate): ChatMessage {
+    val quote = dailyQuote(date)
+    return assistant(quoteMessageId(date), "☕ La frase de hoy:\n«${quote.text}»\n— ${quote.author}")
+}
+
+// endregion
 
 // region Versión nueva
 

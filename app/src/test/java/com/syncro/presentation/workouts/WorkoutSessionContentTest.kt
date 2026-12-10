@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import com.syncro.domain.model.DEFAULT_REST_SECONDS
 import com.syncro.domain.model.WorkoutExercise
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSession
@@ -38,6 +39,8 @@ class WorkoutSessionContentTest {
         )
     )
 
+    private val restsStarted = mutableListOf<Int>()
+
     private fun show(previous: Map<String, List<WorkoutSet>> = emptyMap(), routine: WorkoutRoutine? = null) {
         compose.setContent {
             WorkoutSessionContent(
@@ -48,7 +51,8 @@ class WorkoutSessionContentTest {
                 onEdit = { transform -> session = transform(session) },
                 onAddExercises = {},
                 onFinish = {},
-                onDiscard = {}
+                onDiscard = {},
+                onStartRest = { restsStarted += it }
             )
         }
     }
@@ -93,5 +97,16 @@ class WorkoutSessionContentTest {
 
         assertEquals(WorkoutSet(62_500, 8), session.exercises.single().sets.last())
         compose.onNodeWithContentDescription("Serie 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun `marcar una serie arranca el descanso del ejercicio, y la ultima ninguno`() {
+        show()
+
+        compose.onNodeWithContentDescription("Marcar serie 1").performClick()
+        compose.onNodeWithContentDescription("Marcar serie 2").performClick()
+
+        // Tras la última serie del entreno, 0: no hay descanso que esperar
+        assertEquals(listOf(DEFAULT_REST_SECONDS, 0), restsStarted)
     }
 }

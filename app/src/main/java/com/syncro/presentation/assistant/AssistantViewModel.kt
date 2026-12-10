@@ -8,6 +8,7 @@ import com.syncro.domain.model.AssistantConversation
 import com.syncro.domain.model.BackupAnswer
 import com.syncro.domain.model.BackupReminder
 import com.syncro.domain.model.backupMessageId
+import com.syncro.domain.model.quoteMessageId
 import com.syncro.domain.model.backupReminderFor
 import com.syncro.domain.model.localOnlyItems
 import com.syncro.domain.model.BudgetAlert
@@ -360,9 +361,28 @@ class AssistantViewModel @Inject constructor(
             Backup(reminder, answer)
         }
 
-    private data class Inbox(val commands: List<CommandExchange>, val leaks: Leaks, val replan: Replan, val followUps: FollowUps, val backup: Backup)
-    private val inbox = combine(commands, leaks, replan, followUps, backup, ::Inbox)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    // La frase del día: la de hoy (si está activada en Ajustes) y las que ya salieron esta semana,
+    // que se quedan en el chat. Las de días anteriores que nunca salieron no aparecen de golpe
+    private val quoteDays = combine(
+        refreshTick, effectiveSettings.map { it.assistant.dailyQuoteEnabled }.distinctUntilChanged(), preferences.messageArrivals
+    ) { _, enabled, arrivals ->
+        val today = LocalDate.now(clock)
+        generateSequence(historySince) { it.plusDays(1) }.takeWhile { !it.isAfter(today) }
+            .filter { day -> quoteMessageId(day) in arrivals || (enabled && day == today) }
+            .toList()
+    }.distinctUntilChanged()
+
+    private data class Inbox(
+        val commands: List<CommandExchange>,
+        val leaks: Leaks,
+        val replan: Replan,
+        val followUps: FollowUps,
+        val backup: Backup,
+        val quoteDays: List<LocalDate>
+    )
+    private val inbox = combine(commands, leaks, replan, followUps, combine(backup, quoteDays, ::Pair)) { commands, leaks, replan, followUps, (backup, quotes) ->
+        Inbox(commands, leaks, replan, followUps, backup, quotes)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private data class Extras(val clearedIds: Set<String>, val update: AppUpdate?, val dismissedUpdate: Int?, val stuck: Stuck, val inbox: Inbox)
     private val chatInputs = combine(
@@ -400,6 +420,7 @@ class AssistantViewModel @Inject constructor(
             followUpAnswers = inbox.followUps.answers,
             backup = inbox.backup.reminder,
             backupAnswer = inbox.backup.answer,
+            quoteDays = inbox.quoteDays,
             clearedIds = clearedIds,
             today = LocalDate.now(clock)
         )

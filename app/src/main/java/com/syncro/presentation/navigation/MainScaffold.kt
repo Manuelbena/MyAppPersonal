@@ -39,6 +39,15 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import com.syncro.presentation.workouts.WorkoutsScreen
+import com.syncro.presentation.workouts.WorkoutCoachBar
+import com.syncro.presentation.workouts.WorkoutCoachViewModel
+import com.syncro.domain.model.WorkoutCoach
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.unit.Dp
+import android.widget.Toast
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.imePadding
@@ -107,7 +116,9 @@ fun MainScaffold(
     // Decide si se abre la guía de inicio y la comparte con su pantalla
     onboardingViewModel: OnboardingViewModel = hiltViewModel(),
     // Qué módulos se usan (Ajustes > Qué usas): pestaña de Ahorros y accesos a Entrenos
-    modulesViewModel: ModulesViewModel = hiltViewModel()
+    modulesViewModel: ModulesViewModel = hiltViewModel(),
+    // El entreno en curso: su barra (qué toca y el descanso) sale en todas las pantallas
+    coachViewModel: WorkoutCoachViewModel = hiltViewModel()
 ) {
     val themeMode by themeViewModel.themeMode.collectAsState()
     val isDarkTheme = when (themeMode) {
@@ -119,6 +130,11 @@ fun MainScaffold(
     val needsOnboarding by onboardingViewModel.needsOnboarding.collectAsState()
     val modules by modulesViewModel.modules.collectAsState()
     val navItems = bottomNavItemsFor(modules)
+    val coach by coachViewModel.coach.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(coachViewModel) {
+        coachViewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
     TrackAssistantOnResume(assistantViewModel)
     val assistantUnread = assistantViewModel.uiState.collectAsState().value?.unreadCount ?: 0
     val navController = rememberNavController()
@@ -134,6 +150,12 @@ fun MainScaffold(
                        currentRoute != AppScreen.MailDigest.route &&
                        currentRoute != AppScreen.Workouts.route &&
                        currentRoute != AppScreen.Onboarding.route
+    // En la pantalla del entreno ya se ve todo; con el teclado abierto se aparta como la barra
+    val showCoach = coach != null && session is SessionState.LoggedIn && !WindowInsets.isImeVisible &&
+        currentRoute != AppScreen.Workouts.route && currentRoute != AppScreen.Login.route && currentRoute != AppScreen.Onboarding.route
+    // Lo que ocupa la barra del coach encima de la de navegación (para el "+" y la caja del chat)
+    var coachSpace by remember { mutableStateOf(0.dp) }
+    val coachExtra = if (showCoach) coachSpace else 0.dp
     // Mientras la barra se oculta con animación, sigue marcando la sección de la que se viene
     var lastBottomRoute by remember { mutableStateOf(currentRoute) }
     // "Apuntar nómina" en el chat: Ahorros abre el formulario de ingreso con la categoría Nómina
@@ -238,6 +260,7 @@ fun MainScaffold(
                     contentWindowInsets = WindowInsets(0, 0, 0, 0)
                 ) { _ ->
                     // Sin padding a propósito: el contenido va a pantalla completa y la barra flota encima
+                    CompositionLocalProvider(LocalCoachBarSpace provides coachExtra) {
                     NavHost(
                         navController = navController,
                         startDestination = startDestination,
@@ -335,7 +358,6 @@ fun MainScaffold(
                              onQuickTaskOpened = onAddTaskOpened,
                              onNavigateToNotes = { navController.navigate(AppScreen.NotesList.route) },
                              onNavigateToSavings = { navigateToTab(AppScreen.Savings) },
-                             savingsEnabled = modules.savings,
                              onOpenMailDigest = { navController.navigate(AppScreen.MailDigest.route) },
                              onOpenWorkouts = openWorkouts.takeIf { modules.workouts }
                          )
@@ -436,7 +458,7 @@ fun MainScaffold(
                     }
                     composable(AppScreen.Assistant.route) {
                         // El chat deja su caja de escribir justo encima de la barra flotante (medida, no supuesta)
-                        CompositionLocalProvider(LocalFloatingNavSpace provides floatingNavSpace) { ReadableWidth {
+                        CompositionLocalProvider(LocalFloatingNavSpace provides floatingNavSpace + coachExtra) { ReadableWidth {
                             AssistantMainScreen(
                                 viewModel = assistantViewModel,
                                 inputMode = assistantInput,
@@ -453,8 +475,74 @@ fun MainScaffold(
                         } }
                     }
                     }
+                    }
                 }
+
+                // El entreno en curso, en cualquier pantalla (menos la del propio entreno): qué toca y el descanso
+                WorkoutCoachHost(
+                    coach = coach,
+                    visible = showCoach,
+                    aboveNav = showBottomBar,
+                    navSpace = floatingNavSpace,
+                    onCompleteSet = coachViewModel::completeSet,
+                    onAdjustRest = coachViewModel::adjustRest,
+                    onSkipRest = coachViewModel::skipRest,
+                    onOpenWorkout = { navController.navigate(workoutsRoute(null)) },
+                    onHeight = { coachSpace = it },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
             }
+        }
+    }
+}
+
+/**
+ * La barra del coach del entreno en curso, flotando justo encima de la barra de navegación (o del
+ * borde de abajo en las páginas sin ella). Se queda con el último entreno mientras se va, para que
+ * salga con su texto en vez de vaciarse. [onHeight] da lo que ocupa (con su margen) para que el "+"
+ * y la caja del chat se aparten.
+ */
+@Composable
+private fun WorkoutCoachHost(
+    coach: WorkoutCoach?,
+    visible: Boolean,
+    aboveNav: Boolean,
+    navSpace: Dp,
+    onCompleteSet: () -> Unit,
+    onAdjustRest: (Long) -> Unit,
+    onSkipRest: () -> Unit,
+    onOpenWorkout: () -> Unit,
+    onHeight: (Dp) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var shown by remember { mutableStateOf(coach) }
+    if (coach != null) shown = coach
+    val systemBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom by animateDpAsState(
+        targetValue = if (aboveNav) navSpace + 8.dp else systemBar + 12.dp,
+        animationSpec = pushSpec(),
+        label = "coachBottom"
+    )
+    val density = LocalDensity.current
+    AnimatedVisibility(
+        visible = visible && coach != null,
+        enter = slideInVertically(pushSpec()) { it } + fadeIn(pushSpec()),
+        exit = slideOutVertically(pushSpec()) { it } + fadeOut(pushSpec()),
+        modifier = modifier
+    ) {
+        val current = shown ?: return@AnimatedVisibility
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            WorkoutCoachBar(
+                coach = current,
+                onCompleteSet = onCompleteSet,
+                onAdjustRest = onAdjustRest,
+                onSkipRest = onSkipRest,
+                onOpenWorkout = onOpenWorkout,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, bottom = bottom)
+                    .widthIn(max = 560.dp)
+                    .onSizeChanged { with(density) { onHeight(it.height.toDp() + 8.dp) } }
+            )
         }
     }
 }

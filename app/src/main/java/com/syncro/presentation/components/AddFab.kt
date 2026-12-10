@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.syncro.presentation.navigation.LocalCoachBarSpace
 
 /**
  * El "+" de las pantallas principales (Inicio, Calendario, Ahorros): abre la hoja con lo que se
@@ -25,7 +26,8 @@ fun AddFab(onClick: () -> Unit, contentDescription: String = "Añadir") {
         contentColor = MaterialTheme.colorScheme.onPrimary,
         shape = RoundedCornerShape(18.dp),
         modifier = Modifier
-            .padding(bottom = 110.dp)
+            // Con un entreno en curso, también por encima de la barra del coach
+            .padding(bottom = 110.dp + LocalCoachBarSpace.current)
             .size(56.dp)
     ) {
         Icon(

@@ -26,26 +26,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Event
-import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Savings
 import androidx.compose.material.icons.rounded.Today
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.TextButton
 import com.syncro.presentation.home.components.HomeSection
 import com.syncro.presentation.home.components.HomeSectionHeader
-import com.syncro.presentation.home.components.QuickAction
-import com.syncro.presentation.home.components.QuickActionsRow
-import com.syncro.presentation.theme.Amber500
 import com.syncro.presentation.theme.Emerald500
 import com.syncro.presentation.theme.Indigo500
-import com.syncro.presentation.theme.Pink500
-import com.syncro.presentation.theme.Sky500
 import com.syncro.presentation.theme.Violet500
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
@@ -104,8 +94,6 @@ fun HomeScreen(
     onQuickTaskOpened: () -> Unit = {},
     onNavigateToNotes: () -> Unit = {},
     onNavigateToSavings: () -> Unit = {},
-    // Con el módulo Ahorros apagado no hay acceso rápido a Ahorros
-    savingsEnabled: Boolean = true,
     // La tarjeta del correo sin acceso a notificaciones lleva a la pantalla del resumen del correo
     onOpenMailDigest: () -> Unit = {},
     // Entrenos (con el evento de Deporte desde el que se empieza, si hay); null = módulo apagado
@@ -141,7 +129,6 @@ fun HomeScreen(
         onQuickTaskOpened = onQuickTaskOpened,
         onNavigateToNotes = onNavigateToNotes,
         onNavigateToSavings = onNavigateToSavings,
-        savingsEnabled = savingsEnabled,
         onRefreshToday = viewModel::refreshToday,
         onSyncFromGoogle = { viewModel.syncFromGoogle() },
         onRequestGoogleAccess = viewModel::requestGoogleAccess,
@@ -150,7 +137,6 @@ fun HomeScreen(
         onUndoExpired = viewModel::undoExpired,
         onGoToToday = viewModel::goToToday,
         onDaySelected = viewModel::onDaySelected,
-        onHideDailyQuote = viewModel::hideDailyQuote,
         onToggleTaskCompletion = viewModel::toggleTaskCompletion,
         onToggleSubtaskCompletion = viewModel::toggleSubtaskCompletion,
         // Completar un entreno en curso lo termina (y guarda lo hecho); si no, como siempre
@@ -189,7 +175,6 @@ fun HomeScreenContent(
     onQuickTaskOpened: () -> Unit = {},
     onNavigateToNotes: () -> Unit = {},
     onNavigateToSavings: () -> Unit = {},
-    savingsEnabled: Boolean = true,
     onRefreshToday: () -> Unit,
     onSyncFromGoogle: () -> Unit,
     // "Dar permiso" del aviso sin permiso de Google, y lo que contestó el usuario en la pantalla de Google
@@ -199,7 +184,6 @@ fun HomeScreenContent(
     onUndoExpired: (HomeUndo) -> Unit,
     onGoToToday: () -> Unit,
     onDaySelected: (LocalDate) -> Unit,
-    onHideDailyQuote: () -> Unit,
     onToggleTaskCompletion: (String) -> Unit,
     onToggleSubtaskCompletion: (String, String) -> Unit,
     onToggleEventCompletion: (String) -> Unit,
@@ -230,9 +214,6 @@ fun HomeScreenContent(
     // Estadísticas del final; null mientras cargan o si están apagadas
     stats: HomeStats? = null
 ) {
-    // La última frase mostrada: así la tarjeta no se queda vacía mientras se recoge al cerrarla
-    var shownQuote by remember { mutableStateOf(uiState.quote) }
-    uiState.quote?.let { shownQuote = it }
     // Igual con el aviso de sincronización: se recoge con su último texto
     var shownSyncNotice by remember { mutableStateOf(uiState.syncNotice) }
     uiState.syncNotice?.let { shownSyncNotice = it }
@@ -391,21 +372,18 @@ fun HomeScreenContent(
             onPreviousDay = { onDaySelected(uiState.selectedDate.minusDays(1)) },
             onNextDay = { onDaySelected(uiState.selectedDate.plusDays(1)) }
         )
+        val sectionGap = 28.dp
         // "De un vistazo": filas finas en vez de tarjetas, para que la agenda siga mandando
-        // La frase del día, en cursiva y sin tarjeta, encima de los bloques; al cerrarla se recoge
-        val quoteLine: @Composable () -> Unit = {
-            AnimatedVisibility(
-                visible = uiState.quote != null,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
-                shownQuote?.let { QuoteLine(quote = it.text, author = it.author, onClose = onHideDailyQuote) }
-            }
-        }
-        val summaryCards: @Composable () -> Unit = {
-            val isToday = uiState.selectedDate == today
+        val isToday = uiState.selectedDate == today
+        // "Ahora y pendiente": lo próximo, lo atrasado y el correo (todo es de hoy: solo mirando hoy)
+        val nowAndPendingRows: @Composable () -> Unit = {
             val rows = buildList<@Composable () -> Unit> {
-                // Lo que se quedó sin hacer otros días, con "Pasar a hoy" (es de hoy: solo mirando hoy)
+                // Lo próximo de hoy (evento en curso o el siguiente)
+                val next = if (isToday && uiState.home.showNextUp) nextUp(uiState.timelineItems, now) else null
+                if (next?.current != null || next?.next != null) {
+                    add { NextUpGlance(nextUp = next!!, now = now, onEventClick = { selectedEventIdForDetail = it.id }) }
+                }
+                // Lo que se quedó sin hacer otros días, con "Pasar a hoy"
                 if (isToday && uiState.home.showOverdue && uiState.overdueTasks.isNotEmpty()) {
                     add {
                         OverdueGlance(
@@ -417,14 +395,24 @@ fun HomeScreenContent(
                         )
                     }
                 }
-                // Lo próximo de hoy (evento en curso o el siguiente); solo mirando hoy
-                val next = if (isToday && uiState.home.showNextUp) nextUp(uiState.timelineItems, now) else null
-                if (next?.current != null || next?.next != null) {
-                    add { NextUpGlance(nextUp = next!!, now = now, onEventClick = { selectedEventIdForDetail = it.id }) }
+                // El correo de las últimas 24 h
+                val showMail = isToday && mail != null && when (mail.status) {
+                    MailDigestStatus.DISABLED -> false
+                    MailDigestStatus.NEEDS_ACCESS -> true
+                    MailDigestStatus.READY -> mail.digest != null
                 }
-                // Prioridades del día (se eligen en el chat del asistente)
-                if (uiState.focusTasks.isNotEmpty()) {
-                    add {
+                if (showMail) {
+                    val state = mail!!
+                    add { MailGlance(state.status, state.digest, onOpenMail = onOpenMail, onFixAccess = onFixMailAccess) }
+                }
+            }
+            GlanceList(rows)
+        }
+        // Prioridades del día (se eligen en el chat del asistente), justo encima de las tareas
+        val focusRow: @Composable () -> Unit = {
+            if (uiState.focusTasks.isNotEmpty()) {
+                GlanceList(
+                    listOf {
                         FocusGlance(
                             tasks = uiState.focusTasks,
                             isToday = isToday,
@@ -432,12 +420,17 @@ fun HomeScreenContent(
                             onClick = { selectedTaskIdForDetail = it.id }
                         )
                     }
-                }
-                // Entrenos de la semana y la racha (son de esta semana: solo mirando hoy)
+                )
+            }
+        }
+        // "Tu semana": entrenos y ahorros (son de esta semana / este mes: solo mirando hoy)
+        val weekRows: @Composable () -> Unit = {
+            val rows = buildList<@Composable () -> Unit> {
+                // Entrenos de la semana y la racha
                 if (isToday && uiState.home.showWorkouts && onOpenWorkouts != null) uiState.workouts?.let { workouts ->
                     add { WorkoutGlance(workouts, today = today, onOpen = { onOpenWorkouts(null) }) }
                 }
-                // Ahorros del mes, si se activó en Ajustes > Asistente (es del mes: solo mirando hoy)
+                // Ahorros del mes, si se activó en Ajustes > Asistente
                 if (isToday) uiState.savings?.let { savings -> add { SavingsGlance(savings, onOpenSavings = onNavigateToSavings) } }
             }
             GlanceList(rows)
@@ -511,39 +504,8 @@ fun HomeScreenContent(
                 )
             }
         }
-        // El correo de las últimas 24 h, debajo del bloque de hoy (es de hoy: solo mirando hoy)
-        val mailSection: @Composable () -> Unit = {
-            val showMail = uiState.selectedDate == today && mail != null && when (mail.status) {
-                MailDigestStatus.DISABLED -> false
-                MailDigestStatus.NEEDS_ACCESS -> true
-                MailDigestStatus.READY -> mail.digest != null
-            }
-            if (showMail) {
-                val state = mail!!
-                Spacer(modifier = Modifier.height(16.dp))
-                GlanceList(listOf { MailGlance(state.status, state.digest, onOpenMail = onOpenMail, onFixAccess = onFixMailAccess) })
-            }
-        }
-        // Inicio va por bloques (Accesos rápidos, Hoy, Mi libreta, Estadísticas), cada uno con su
-        // cabecera y su fondo, para que se vea dónde empieza y acaba cada cosa
-        val quickActions: @Composable () -> Unit = {
-            val actions = buildList {
-                add(QuickAction("Tarea", Icons.Rounded.CheckCircle, Emerald500) { showQuickTaskSheet = true })
-                add(QuickAction("Evento", Icons.Rounded.Event, Indigo500) { showDetailedEventSheet = true })
-                add(QuickAction("Nota", Icons.Rounded.EditNote, Amber500) { showAddNoteSheet = true })
-                onOpenWorkouts?.let { open -> add(QuickAction("Entreno", Icons.Rounded.FitnessCenter, Pink500) { open(null) }) }
-                if (savingsEnabled) add(QuickAction("Ahorros", Icons.Rounded.Savings, Sky500, onNavigateToSavings))
-                add(QuickAction("Libreta", Icons.AutoMirrored.Rounded.MenuBook, Violet500, onNavigateToNotes))
-            }
-            HomeSection(
-                title = "Accesos rápidos",
-                icon = Icons.Rounded.Bolt,
-                accent = Amber500,
-                subtitle = "Crea o abre algo en un toque"
-            ) {
-                QuickActionsRow(actions)
-            }
-        }
+        // Inicio va por bloques (Hoy, Mi libreta, Estadísticas), cada uno con su cabecera y su
+        // fondo, para que se vea dónde empieza y acaba cada cosa
         val dayCounts = buildList {
             if (dayTasks.isNotEmpty()) {
                 val done = dayTasks.count { it.isCompleted }
@@ -551,8 +513,7 @@ fun HomeScreenContent(
             }
             if (dayEvents.isNotEmpty()) add("${dayEvents.size} ${if (dayEvents.size == 1) "evento" else "eventos"}")
         }.joinToString(" · ").ifEmpty { null }
-        val sectionGap = 28.dp
-        // El bloque del día que se mira ("Hoy", "Mañana" o la fecha): vistazo, tareas, eventos y correo
+        // El bloque del día que se mira ("Hoy", "Mañana" o la fecha): vistazo, tareas, eventos y semana
         val daySection: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
             HomeSection(
                 title = dayTitle,
@@ -610,8 +571,8 @@ fun HomeScreenContent(
             }
         ) {
             if (widthClass == WidthClass.Expanded) {
-                // Tablet en horizontal: a la izquierda el resumen del día (semana, frase, prioridades,
-                // tareas y notas) y a la derecha la agenda de eventos, cada una con su propio scroll
+                // Tablet en horizontal: a la izquierda el resumen del día (semana, vistazo, prioridades,
+                // tareas, semana, notas y frase) y a la derecha la agenda de eventos, cada una con su propio scroll
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -636,13 +597,11 @@ fun HomeScreenContent(
                                 ) {
                                     weekStrip()
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    quoteLine()
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    quickActions()
-                                    Spacer(modifier = Modifier.height(sectionGap))
                                     daySection {
-                                        summaryCards()
+                                        nowAndPendingRows()
+                                        focusRow()
                                         tasksCard()
+                                        weekRows()
                                     }
                                     notesSection()
                                     statsSection()
@@ -672,7 +631,6 @@ fun HomeScreenContent(
                                         )
                                         else -> eventsTimeline()
                                     }
-                                    mailSection()
                                     Spacer(modifier = Modifier.height(160.dp))
                                 }
                                 EdgeFades()
@@ -712,17 +670,14 @@ fun HomeScreenContent(
                                         .verticalScroll(scrollState)
                                 ) {
                                     Spacer(modifier = Modifier.height(8.dp))
-                                    quoteLine()
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    quickActions()
-                                    Spacer(modifier = Modifier.height(sectionGap))
                                     daySection {
-                                        summaryCards()
+                                        nowAndPendingRows()
                                         if (isDayEmpty) emptyDay()
+                                        focusRow()
                                         tasksCard()
                                         if (dayTasks.isNotEmpty()) Spacer(modifier = Modifier.height(8.dp))
                                         eventsTimeline()
-                                        mailSection()
+                                        weekRows()
                                     }
                                     notesSection()
                                     statsSection()
@@ -957,7 +912,6 @@ fun HomeScreenPreview() {
             onUndoExpired = {},
             onGoToToday = {},
             onDaySelected = {},
-            onHideDailyQuote = {},
             onToggleTaskCompletion = {},
             onToggleSubtaskCompletion = { _, _ -> },
             onToggleEventCompletion = {},

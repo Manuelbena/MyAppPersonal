@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -41,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,7 +64,6 @@ import com.syncro.presentation.savings.title
 import com.syncro.presentation.theme.Amber500
 import com.syncro.presentation.theme.Amber600
 import com.syncro.presentation.theme.Emerald500
-import com.syncro.presentation.theme.NotebookFontFamily
 import com.syncro.presentation.theme.Rose500
 import com.syncro.presentation.theme.Sky500
 import com.syncro.presentation.theme.toColor
@@ -434,36 +431,6 @@ fun SavingsGlance(savings: HomeSavings, onOpenSavings: () -> Unit) {
         emoji = "💶",
         onClick = onOpenSavings
     )
-}
-
-/** La frase del día como una línea en cursiva, sin tarjeta. La ✕ la oculta hasta mañana. */
-@Composable
-fun QuoteLine(quote: String, author: String, onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(start = 24.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            "«$quote» — $author",
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            fontFamily = NotebookFontFamily,
-            fontStyle = FontStyle.Italic,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "Ocultar la frase de hoy",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
 }
 
 // endregion

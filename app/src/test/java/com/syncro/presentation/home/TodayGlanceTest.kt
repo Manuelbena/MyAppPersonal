@@ -24,7 +24,6 @@ import com.syncro.presentation.home.components.OverdueGlance
 import com.syncro.presentation.home.components.WorkoutGlance
 import com.syncro.domain.model.WorkoutSummary
 import com.syncro.presentation.home.components.overdueDayLabel
-import com.syncro.presentation.home.components.QuoteLine
 import com.syncro.presentation.home.components.SavingsGlance
 import com.syncro.presentation.home.components.balanceText
 import com.syncro.presentation.home.components.budgetLine
@@ -181,17 +180,6 @@ class TodayGlanceTest {
         compose.setContent { SavingsGlance(HomeSavings(october, 0, 0, hasMovements = false, tightBudgets = emptyList()), onOpenSavings = {}) }
 
         compose.onNodeWithText("Aún no has apuntado nada este mes").assertIsDisplayed()
-    }
-
-    @Test
-    fun `la frase del dia va en una linea y la cruz la oculta`() {
-        var closed = 0
-        compose.setContent { QuoteLine(quote = "Paso a paso", author = "Anónimo", onClose = { closed++ }) }
-
-        compose.onNodeWithText("«Paso a paso» — Anónimo").assertIsDisplayed()
-        compose.onNodeWithContentDescription("Ocultar la frase de hoy").performClick()
-
-        assertEquals(1, closed)
     }
 
     @Test

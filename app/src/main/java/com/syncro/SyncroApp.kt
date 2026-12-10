@@ -3,6 +3,9 @@ package com.syncro
 import android.app.Application
 import com.syncro.data.notifications.DigestAlarmScheduler
 import com.syncro.data.notifications.ReminderAlarmScheduler
+import com.syncro.data.notifications.AppVisibility
+import com.syncro.data.notifications.RestAlarmScheduler
+import com.syncro.domain.usecase.ObserveWorkoutCoachUseCase
 import com.syncro.domain.usecase.ObserveRemindersUseCase
 import com.syncro.domain.repository.SettingsRepository
 import com.syncro.presentation.widget.SavingsWidgetUpdater
@@ -25,6 +28,9 @@ class SyncroApp : Application() {
     @Inject lateinit var savingsWidgetUpdater: SavingsWidgetUpdater
     @Inject lateinit var reminderScheduler: ReminderAlarmScheduler
     @Inject lateinit var observeReminders: ObserveRemindersUseCase
+    @Inject lateinit var appVisibility: AppVisibility
+    @Inject lateinit var restScheduler: RestAlarmScheduler
+    @Inject lateinit var observeWorkoutCoach: ObserveWorkoutCoachUseCase
 
     // Vive lo que el proceso: no hay nada que cancelar
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -46,5 +52,8 @@ class SyncroApp : Application() {
         // Avisos de tareas y eventos: cada cambio (crear, editar, completar, borrar, sincronizar)
         // vuelve a programar la alarma del siguiente
         appScope.launch { observeReminders().collect { reminderScheduler.scheduleNext(it) } }
+        // Fin del descanso del entreno en curso: con la app fuera de la vista, un aviso que vibra
+        registerActivityLifecycleCallbacks(appVisibility)
+        appScope.launch { observeWorkoutCoach().collect { restScheduler.update(it) } }
     }
 }

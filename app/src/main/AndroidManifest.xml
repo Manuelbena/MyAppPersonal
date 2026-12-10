@@ -73,6 +73,10 @@
         <receiver
             android:name=".data.notifications.ReminderActionReceiver"
             android:exported="false" />
+        <!-- Fin del descanso de un entreno (solo lo lanza nuestra propia alarma) -->
+        <receiver
+            android:name=".data.notifications.RestEndedReceiver"
+            android:exported="false" />
         <!-- Widget "Tu día" de la pantalla de inicio -->
         <receiver
             android:name=".presentation.widget.TodayWidgetReceiver"

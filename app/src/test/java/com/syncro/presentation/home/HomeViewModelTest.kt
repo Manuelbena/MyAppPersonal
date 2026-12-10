@@ -18,9 +18,6 @@ import com.syncro.domain.usecase.DeleteNoteUseCase
 import com.syncro.domain.model.DailyFocus
 import com.syncro.domain.model.FocusedTask
 import com.syncro.domain.usecase.GetDailyFocusUseCase
-import com.syncro.domain.usecase.GetDailyQuoteUseCase
-import com.syncro.domain.usecase.HideDailyQuoteUseCase
-import com.syncro.domain.usecase.ObserveDailyQuoteUseCase
 import com.syncro.domain.usecase.ObserveSyncStateUseCase
 import com.syncro.domain.usecase.ObserveHomeSavingsUseCase
 import com.syncro.domain.usecase.ObserveSavingsSummaryUseCase
@@ -62,7 +59,6 @@ import com.syncro.testutil.FakeMovementRepository
 import com.syncro.testutil.FakeBudgetRepository
 import com.syncro.testutil.aMovement
 import com.syncro.testutil.FakeDailyFocusRepository
-import com.syncro.testutil.FakeDailyQuoteRepository
 import com.syncro.testutil.FakeSettingsRepository
 import com.syncro.testutil.FakeEventRepository
 import com.syncro.testutil.FakeGoogleSyncRepository
@@ -117,7 +113,6 @@ class HomeViewModelTest {
     private val budgets = FakeBudgetRepository()
     private val accounts = FakeSavingsAccountRepository()
     private val settings = FakeSettingsRepository()
-    private val quotes = FakeDailyQuoteRepository()
 
     private lateinit var log: CallLog
     private lateinit var tasks: FakeTaskRepository
@@ -152,8 +147,6 @@ class HomeViewModelTest {
         pushPendingChangesUseCase = PushPendingChangesUseCase(google),
         getNotesUseCase = GetNotesUseCase(notes),
         getLocalUserUseCase = GetLocalUserUseCase(users),
-        observeDailyQuoteUseCase = ObserveDailyQuoteUseCase(settings, quotes, GetDailyQuoteUseCase(clock), clock),
-        hideDailyQuoteUseCase = HideDailyQuoteUseCase(quotes, clock),
         saveNoteUseCase = SaveNoteUseCase(notes, clock),
         deleteNoteUseCase = DeleteNoteUseCase(notes),
         getDailyFocusUseCase = GetDailyFocusUseCase(focus, tasks),
@@ -218,35 +211,6 @@ class HomeViewModelTest {
         )
 
         assertEquals(listOf("t2", "t1"), viewModel.uiState.value.focusTasks.map { it.id })
-    }
-
-    @Test
-    fun `la frase del dia es la del caso de uso para hoy`() = runTest {
-        val expected = GetDailyQuoteUseCase(clock)()
-
-        val state = createViewModel().uiState.value
-
-        assertEquals(expected, state.quote)
-    }
-
-    @Test
-    fun `cerrar la frase la oculta hoy, y manana vuelve`() = runTest {
-        val viewModel = createViewModel()
-
-        viewModel.hideDailyQuote()
-
-        assertEquals(null, viewModel.uiState.value.quote)
-        assertEquals(DAY, quotes.hiddenOn.value)
-        // Ocultada ayer: hoy vuelve a salir
-        quotes.hiddenOn.value = DAY.minusDays(1)
-        assertEquals(GetDailyQuoteUseCase(clock)(), viewModel.uiState.value.quote)
-    }
-
-    @Test
-    fun `con la frase apagada en Ajustes no sale`() = runTest {
-        settings.current.value = AppSettings(assistant = AssistantSettings(dailyQuoteEnabled = false))
-
-        assertEquals(null, createViewModel().uiState.value.quote)
     }
 
     // endregion

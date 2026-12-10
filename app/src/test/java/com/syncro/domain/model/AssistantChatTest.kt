@@ -440,4 +440,53 @@ class AssistantChatTest {
     }
 
     // endregion
+
+    // region Frase del día
+
+    @Test
+    fun `la frase del dia es lo primero de su dia, con su autor`() {
+        val chat = assistantConversation(
+            answer = DigestAnswer.ACCEPTED,
+            notificationsAllowed = true,
+            // Otro mensaje del mismo día, que debe ir detrás
+            backup = BackupReminder(java.time.YearMonth.from(DAY), localItems = 40, lastBackup = null),
+            quoteDays = listOf(DAY),
+            today = DAY
+        )
+
+        val quote = chat.byId(quoteMessageId(DAY))!!
+        assertTrue(chat.messages.indexOf(quote) < chat.messages.indexOfFirst { it.id.startsWith("backup-") })
+        val expected = dailyQuote(DAY)
+        assertTrue(quote.fromAssistant)
+        assertTrue(quote.text.contains("«${expected.text}»"))
+        assertTrue(quote.text.contains("— ${expected.author}"))
+        assertEquals(DAY, quote.day)
+        assertTrue(quote.options.isEmpty())
+    }
+
+    @Test
+    fun `cada dia es un mensaje distinto y las de dias anteriores se quedan`() {
+        val chat = assistantConversation(
+            answer = DigestAnswer.ACCEPTED,
+            notificationsAllowed = true,
+            quoteDays = listOf(DAY.minusDays(1), DAY),
+            today = DAY
+        )
+
+        val quotes = chat.messages.filter { it.id.startsWith("quote-") }
+        assertEquals(listOf(quoteMessageId(DAY.minusDays(1)), quoteMessageId(DAY)), quotes.map { it.id })
+        assertTrue(quotes[0].text != quotes[1].text)
+        // La de hoy cuenta como sin leer aunque la de ayer ya se leyera
+        val readAllButToday = chat.messages.map { it.id }.toSet() - quoteMessageId(DAY)
+        assertEquals(1, chat.unreadCount(readAllButToday))
+    }
+
+    @Test
+    fun `sin dias de frase no hay frase`() {
+        val chat = assistantConversation(answer = DigestAnswer.ACCEPTED, notificationsAllowed = true, today = DAY)
+
+        assertTrue(chat.messages.none { it.id.startsWith("quote-") })
+    }
+
+    // endregion
 }

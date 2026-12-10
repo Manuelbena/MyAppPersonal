@@ -363,13 +363,6 @@ fun SettingsContent(
                             checked = home.showNextUp,
                             onCheckedChange = { on -> onHomeChange { it.copy(showNextUp = on) } }
                         )
-                        SettingsDivider()
-                        SwitchRow(
-                            title = "Frase del día",
-                            subtitle = "Una frase para empezar el día. Con la ✕ la ocultas solo hasta mañana",
-                            checked = assistant.dailyQuoteEnabled,
-                            onCheckedChange = { on -> onAssistantChange { it.copy(dailyQuoteEnabled = on) } }
-                        )
                         if (modules.savings) {
                             SettingsDivider()
                             SwitchRow(
@@ -426,6 +419,13 @@ fun SettingsContent(
                     }
 
                     SettingsPage.ASSISTANT -> SettingsCard {
+                        SwitchRow(
+                            title = "Frase del día",
+                            subtitle = "Cada mañana te escribe una frase para empezar el día con ganas",
+                            checked = assistant.dailyQuoteEnabled,
+                            onCheckedChange = { on -> onAssistantChange { it.copy(dailyQuoteEnabled = on) } }
+                        )
+                        SettingsDivider()
                         SwitchRow(
                             title = "Prioridades del día",
                             subtitle = "Cada mañana te pregunta cuáles son tus 3 tareas importantes",
@@ -686,6 +686,7 @@ private fun ModulesSettings(
 }
 
 private fun assistantSummary(assistant: AssistantSettings, modules: AppModules): String = listOfNotNull(
+    "Frase".takeIf { assistant.dailyQuoteEnabled },
     "Prioridades".takeIf { assistant.focusEnabled },
     "Pendientes".takeIf { assistant.leftoversEnabled },
     "Presupuestos".takeIf { assistant.budgetAlertsEnabled },
@@ -699,7 +700,6 @@ private fun assistantSummary(assistant: AssistantSettings, modules: AppModules):
 
 private fun homeSummary(home: HomeSettings, assistant: AssistantSettings): String = listOfNotNull(
     "Lo próximo".takeIf { home.showNextUp },
-    "Frase".takeIf { assistant.dailyQuoteEnabled },
     "Ahorros".takeIf { assistant.homeSavingsEnabled },
     "Atrasadas".takeIf { home.showOverdue },
     "Entrenos".takeIf { home.showWorkouts },

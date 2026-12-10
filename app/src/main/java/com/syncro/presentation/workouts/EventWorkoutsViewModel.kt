@@ -18,6 +18,7 @@ import com.syncro.domain.usecase.EditEventWorkoutUseCase
 import com.syncro.domain.usecase.FinishWorkoutUseCase
 import com.syncro.domain.usecase.GetSettingsUseCase
 import com.syncro.domain.usecase.ObserveWorkoutLinksUseCase
+import com.syncro.domain.usecase.RestAfterSetUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -45,7 +46,8 @@ class EventWorkoutsViewModel @Inject constructor(
     getSettings: GetSettingsUseCase,
     private val editEventWorkout: EditEventWorkoutUseCase,
     private val finishWorkout: FinishWorkoutUseCase,
-    private val discardWorkout: DiscardWorkoutUseCase
+    private val discardWorkout: DiscardWorkoutUseCase,
+    private val restAfterSet: RestAfterSetUseCase
 ) : ViewModel() {
 
     /** Rutinas y entrenos; null con el módulo Entrenos apagado (o mientras carga). */
@@ -63,10 +65,21 @@ class EventWorkoutsViewModel @Inject constructor(
     /** Avisos de una vez (otro entreno en curso, entreno guardado…) para el snackbar de la pantalla. */
     val messages: Flow<String> = _messages.receiveAsFlow()
 
-    /** Marca o desmarca una serie; la primera que se toca empieza el entreno del evento. */
+    /**
+     * Marca o desmarca una serie; la primera que se toca empieza el entreno del evento. Al marcarla
+     * hecha arranca el descanso de su ejercicio (lo enseña la barra del coach en cualquier pantalla).
+     */
     fun toggleSet(workout: EventWorkout, exerciseIndex: Int, setIndex: Int) {
         if (workout.status == EventWorkoutStatus.DONE) return
-        edit(workout.eventId) { it.toggleSet(exerciseIndex, setIndex, workout.previous) }
+        viewModelScope.launch {
+            var before: WorkoutSession? = null
+            editEventWorkout(workout.eventId) { session ->
+                before = session
+                session.toggleSet(exerciseIndex, setIndex, workout.previous)
+            }
+                .onSuccess { after -> before?.let { restAfterSet(it, after, exerciseIndex, setIndex) } }
+                .onFailure { _messages.send(it.message ?: "No se pudo guardar") }
+        }
     }
 
     /** Cambia un ejercicio (kg, repeticiones, series, descanso) desde su hoja. */

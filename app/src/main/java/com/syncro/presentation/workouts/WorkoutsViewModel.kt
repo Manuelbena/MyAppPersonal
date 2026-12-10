@@ -3,20 +3,25 @@ package com.syncro.presentation.workouts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.syncro.domain.model.RoutineTemplate
+import com.syncro.domain.model.RestTimer
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSession
 import com.syncro.domain.model.WorkoutSet
 import com.syncro.domain.model.personalRecords
 import com.syncro.domain.model.previousSetsByExercise
+import com.syncro.domain.usecase.AdjustRestUseCase
 import com.syncro.domain.usecase.CreateRoutineFromTemplateUseCase
 import com.syncro.domain.usecase.DeleteRoutineUseCase
 import com.syncro.domain.usecase.DeleteWorkoutUseCase
 import com.syncro.domain.usecase.DiscardWorkoutUseCase
 import com.syncro.domain.usecase.FinishWorkoutUseCase
 import com.syncro.domain.usecase.ObserveActiveWorkoutUseCase
+import com.syncro.domain.usecase.ObserveRestTimerUseCase
 import com.syncro.domain.usecase.ObserveRoutinesUseCase
 import com.syncro.domain.usecase.ObserveWorkoutHistoryUseCase
 import com.syncro.domain.usecase.SaveRoutineUseCase
+import com.syncro.domain.usecase.SkipRestUseCase
+import com.syncro.domain.usecase.StartRestUseCase
 import com.syncro.domain.usecase.StartWorkoutUseCase
 import com.syncro.domain.usecase.StartEventWorkoutUseCase
 import com.syncro.domain.usecase.UpdateWorkoutUseCase
@@ -61,8 +66,17 @@ class WorkoutsViewModel @Inject constructor(
     private val updateWorkoutUseCase: UpdateWorkoutUseCase,
     private val finishWorkoutUseCase: FinishWorkoutUseCase,
     private val discardWorkoutUseCase: DiscardWorkoutUseCase,
-    private val deleteWorkoutUseCase: DeleteWorkoutUseCase
+    private val deleteWorkoutUseCase: DeleteWorkoutUseCase,
+    // El descanso, guardado fuera de la pantalla: lo comparten la pantalla del entreno y la barra del coach
+    observeRestTimer: ObserveRestTimerUseCase,
+    private val startRestUseCase: StartRestUseCase,
+    private val adjustRestUseCase: AdjustRestUseCase,
+    private val skipRestUseCase: SkipRestUseCase
 ) : ViewModel() {
+
+    /** El descanso que corre (la pantalla solo lo enseña si es de su entreno). */
+    val rest: StateFlow<RestTimer?> = observeRestTimer()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // El entreno en curso se edita aquí y se guarda detrás (cada serie, cada número): la pantalla
     // nunca espera a Room mientras se escribe
@@ -187,6 +201,20 @@ class WorkoutsViewModel @Inject constructor(
         pendingSave?.cancel()
         draft.value = null
         viewModelScope.launch { discardWorkoutUseCase(session.id) }
+    }
+
+    /** Arranca el descanso del entreno en curso; 0 lo quita (tras la última serie). */
+    fun startRest(seconds: Int) {
+        val session = draft.value ?: return
+        viewModelScope.launch { startRestUseCase(session.id, seconds) }
+    }
+
+    fun adjustRest(deltaSeconds: Long) {
+        viewModelScope.launch { adjustRestUseCase(deltaSeconds) }
+    }
+
+    fun skipRest() {
+        viewModelScope.launch { skipRestUseCase() }
     }
 
     fun dismissFinished() = _finished.update { null }

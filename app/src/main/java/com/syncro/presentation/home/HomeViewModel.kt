@@ -28,7 +28,6 @@ import com.syncro.domain.model.WORKOUT_STREAK_LOOKBACK_WEEKS
 import com.syncro.domain.usecase.ObserveOverdueTasksUseCase
 import com.syncro.domain.model.Recurrence
 import com.syncro.domain.model.RepeatScope
-import com.syncro.domain.model.Quote
 import com.syncro.domain.model.SyncroItem
 import com.syncro.domain.usecase.GetTimelineUseCase
 import com.syncro.domain.usecase.GenerateRepeatsUseCase
@@ -45,8 +44,6 @@ import com.syncro.domain.usecase.DeleteTaskUseCase
 import com.syncro.domain.usecase.DeleteNoteUseCase
 import com.syncro.domain.usecase.GetNotesUseCase
 import com.syncro.domain.usecase.GetDailyFocusUseCase
-import com.syncro.domain.usecase.HideDailyQuoteUseCase
-import com.syncro.domain.usecase.ObserveDailyQuoteUseCase
 import com.syncro.domain.usecase.GetLocalUserUseCase
 import com.syncro.domain.usecase.SaveNoteUseCase
 import com.syncro.domain.usecase.ObserveSyncStateUseCase
@@ -88,8 +85,6 @@ data class HomeUiState(
     /** Nombre de pila del usuario; vacío si Google no lo proporciona. */
     val userName: String = "",
     val userPhotoUrl: String? = null,
-    /** La frase del día; null si no toca (apagada en Ajustes o cerrada hoy). */
-    val quote: Quote? = null,
     /** Todo lo del día seleccionado, en orden `sortedForDay`. */
     val timelineItems: List<SyncroItem> = emptyList(),
     /** Las prioridades elegidas para el día seleccionado (en el orden en que se eligieron). */
@@ -197,8 +192,6 @@ class HomeViewModel @Inject constructor(
     private val pushPendingChangesUseCase: com.syncro.domain.usecase.PushPendingChangesUseCase,
     getNotesUseCase: GetNotesUseCase,
     getLocalUserUseCase: GetLocalUserUseCase,
-    observeDailyQuoteUseCase: ObserveDailyQuoteUseCase,
-    private val hideDailyQuoteUseCase: HideDailyQuoteUseCase,
     private val saveNoteUseCase: SaveNoteUseCase,
     private val deleteNoteUseCase: DeleteNoteUseCase,
     getDailyFocusUseCase: GetDailyFocusUseCase,
@@ -260,10 +253,6 @@ class HomeViewModel @Inject constructor(
             .drop(1)
             .filter { it }
             .onEach { syncFromGoogle() }
-            .launchIn(viewModelScope)
-
-        observeDailyQuoteUseCase()
-            .onEach { quote -> _uiState.update { it.copy(quote = quote) }; markLoaded(HomeSource.QUOTE) }
             .launchIn(viewModelScope)
 
         // Observar cambios en la fecha seleccionada
@@ -480,11 +469,6 @@ class HomeViewModel @Inject constructor(
             recoveryIntent = null
             syncFromGoogle()
         }
-    }
-
-    /** La ✕ de la frase del día: no se vuelve a ver hasta mañana. */
-    fun hideDailyQuote() {
-        viewModelScope.launch { hideDailyQuoteUseCase() }
     }
 
     fun onDaySelected(date: LocalDate) {
@@ -801,4 +785,4 @@ class HomeViewModel @Inject constructor(
 }
 
 /** Todo lo que tiene que haber llegado para enseñar Inicio (Room y DataStore, sin red). */
-private enum class HomeSource { USER, QUOTE, TIMELINE, FOCUS, SAVINGS, HOME_SETTINGS, DAY_WINDOW, STREAK, DAY_MARKS, NOTES, OVERDUE, WORKOUTS }
+private enum class HomeSource { USER, TIMELINE, FOCUS, SAVINGS, HOME_SETTINGS, DAY_WINDOW, STREAK, DAY_MARKS, NOTES, OVERDUE, WORKOUTS }

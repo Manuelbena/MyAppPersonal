@@ -35,7 +35,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,6 +51,10 @@ import com.syncro.domain.model.WorkoutSet
 import com.syncro.domain.model.differsFromRoutine
 import com.syncro.domain.model.exerciseKey
 import com.syncro.domain.model.formatVolume
+import com.syncro.domain.model.RestTimer
+import com.syncro.domain.model.SetRef
+import com.syncro.domain.model.coachStep
+import com.syncro.domain.model.pendingSets
 import com.syncro.presentation.components.SyncroIconButton
 import com.syncro.presentation.theme.Emerald500
 import kotlinx.coroutines.delay
@@ -74,14 +77,16 @@ internal fun WorkoutSessionContent(
     onAddExercises: () -> Unit,
     onFinish: (updateRoutine: Boolean) -> Unit,
     onDiscard: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // El descanso vive fuera de la pantalla: sigue contando al salir y volver (y en la barra del coach)
+    rest: RestTimer? = null,
+    onStartRest: (seconds: Int) -> Unit = {},
+    onAdjustRest: (deltaSeconds: Long) -> Unit = {},
+    onSkipRest: () -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     var confirmFinish by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
-    // Descanso: hasta cuándo y cuánto era (en milisegundos del reloj del sistema)
-    var restEndsAt by remember { mutableLongStateOf(0L) }
-    var restTotal by remember { mutableLongStateOf(0L) }
 
     fun editExercise(index: Int, transform: (WorkoutExercise) -> WorkoutExercise) = onEdit { current ->
         current.copy(exercises = current.exercises.mapIndexed { i, e -> if (i == index) transform(e) else e })
@@ -91,6 +96,8 @@ internal fun WorkoutSessionContent(
         val exercise = session.exercises.getOrNull(exerciseIndex) ?: return
         val set = exercise.sets.getOrNull(setIndex) ?: return
         val last = previous[exerciseKey(exercise.name)]?.getOrNull(setIndex)
+        // Tras la última serie del entreno no hay descanso: toca terminar
+        val lastPending = session.pendingSets() == listOf(SetRef(exerciseIndex, setIndex))
         editExercise(exerciseIndex) { e ->
             e.copy(sets = e.sets.mapIndexed { j, s ->
                 when {
@@ -103,10 +110,7 @@ internal fun WorkoutSessionContent(
         }
         if (!set.done) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            if (exercise.restSeconds > 0) {
-                restTotal = exercise.restSeconds * 1000L
-                restEndsAt = System.currentTimeMillis() + restTotal
-            }
+            onStartRest(if (lastPending) 0 else exercise.restSeconds)
         }
     }
 
@@ -192,17 +196,12 @@ internal fun WorkoutSessionContent(
         }
 
         RestBar(
-            endsAt = restEndsAt,
-            total = restTotal,
-            onChange = { deltaMillis ->
-                restEndsAt += deltaMillis
-                restTotal = (restTotal + deltaMillis).coerceAtLeast(1)
-            },
-            onSkip = { restEndsAt = 0L },
-            onFinished = {
-                restEndsAt = 0L
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            },
+            timer = rest?.takeIf { it.sessionId == session.id },
+            session = session,
+            previous = previous,
+            onChange = onAdjustRest,
+            onSkip = onSkipRest,
+            onFinished = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
     }
@@ -299,34 +298,33 @@ private fun ElapsedClock(startedAt: LocalDateTime) {
     StatValue(clockText(Duration.between(startedAt, now)))
 }
 
-/** La cuenta atrás del descanso, abajo: −15 s, +15 s y Saltar. Desaparece al llegar a cero. */
+/**
+ * La cuenta atrás del descanso, abajo: −15 s, +15 s y Saltar. Desaparece al llegar a cero. El
+ * descanso se guarda fuera de la pantalla, así que al volver sigue por donde iba.
+ */
 @Composable
 private fun RestBar(
-    endsAt: Long,
-    total: Long,
+    timer: RestTimer?,
+    session: WorkoutSession,
+    previous: Map<String, List<WorkoutSet>>,
     onChange: (Long) -> Unit,
     onSkip: () -> Unit,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(endsAt) {
-        while (endsAt > 0) {
-            now = System.currentTimeMillis()
-            if (now >= endsAt) {
-                onFinished()
-                break
-            }
-            delay(200)
-        }
-    }
-    val remaining = (endsAt - now).coerceAtLeast(0)
+    val now = rememberTickingNow(timer?.endsAt)
+    // El último que corrió: así la barra se va con su texto en vez de vaciarse
+    var shown by remember { mutableStateOf(timer) }
+    val running = timer != null && timer.isRunning(now)
+    if (running) shown = timer
+    RestEndedEffect(timer, onFinished)
     AnimatedVisibility(
-        visible = endsAt > 0 && remaining > 0,
+        visible = running,
         enter = slideInVertically { it },
         exit = slideOutVertically { it },
         modifier = modifier
     ) {
+        val current = shown ?: return@AnimatedVisibility
         Surface(
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             color = MaterialTheme.colorScheme.surfaceVariant,
@@ -339,7 +337,7 @@ private fun RestBar(
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
                 LinearProgressIndicator(
-                    progress = { if (total > 0) remaining.toFloat() / total else 0f },
+                    progress = { current.progress(now) },
                     color = WorkoutAccent,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -348,14 +346,18 @@ private fun RestBar(
                     Column(Modifier.weight(1f)) {
                         Text("Descanso", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
-                            clockText(Duration.ofMillis(remaining + 999)),
+                            restClockText(current, now),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold
                         )
+                        // Lo que toca al acabar, como lo diría el coach
+                        coachHeadline(coachStep(session, previous, current, now))?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                        }
                     }
-                    OutlinedButton(onClick = { onChange(-15_000) }) { Text("−15") }
+                    OutlinedButton(onClick = { onChange(-15) }) { Text("−15") }
                     Spacer(Modifier.width(6.dp))
-                    OutlinedButton(onClick = { onChange(15_000) }) { Text("+15") }
+                    OutlinedButton(onClick = { onChange(15) }) { Text("+15") }
                     Spacer(Modifier.width(6.dp))
                     Button(
                         onClick = onSkip,
@@ -366,3 +368,4 @@ private fun RestBar(
         }
     }
 }
+

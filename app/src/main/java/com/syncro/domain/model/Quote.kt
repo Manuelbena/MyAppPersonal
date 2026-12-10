@@ -1,5 +1,7 @@
 package com.syncro.domain.model
 
+import java.time.LocalDate
+
 data class Quote(
     val text: String,
     val author: String
@@ -108,4 +110,13 @@ object QuotesProvider {
         Quote("La verdadera sabiduría está en reconocer la propia ignorancia.", "Sócrates"),
         Quote("Aprender sin reflexionar es malgastar la energía.", "Confucio")
     )
+}
+
+/**
+ * La frase del día [date]: cambia cada día y es la misma durante todo el día. La cuenta el
+ * asistente en el chat, lo primero de cada día.
+ */
+fun dailyQuote(date: LocalDate, quotes: List<Quote> = QuotesProvider.quotes): Quote {
+    require(quotes.isNotEmpty()) { "No hay frases" }
+    return quotes[date.dayOfYear % quotes.size]
 }

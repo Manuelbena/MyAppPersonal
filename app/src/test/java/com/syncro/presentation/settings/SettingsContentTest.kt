@@ -120,8 +120,9 @@ class SettingsContentTest {
 
         assertEquals(DigestSettings(morningEnabled = false), settings.digest)
         compose.onNodeWithText("Avisos de presupuesto").performClick()
+        compose.onNodeWithText("Frase del día").performClick()
 
-        assertEquals(AssistantSettings(focusEnabled = false, budgetAlertsEnabled = false), settings.assistant)
+        assertEquals(AssistantSettings(focusEnabled = false, budgetAlertsEnabled = false, dailyQuoteEnabled = false), settings.assistant)
     }
 
     @Test
@@ -129,11 +130,9 @@ class SettingsContentTest {
         show()
 
         compose.onNodeWithText("Inicio").performScrollTo().performClick()
-        compose.onNodeWithText("Frase del día").performScrollTo().performClick()
         compose.onNodeWithText("Huecos libres").performScrollTo().performClick()
         compose.onNodeWithText("Notas").performScrollTo().performClick()
 
-        assertEquals(false, settings.assistant.dailyQuoteEnabled)
         assertEquals(HomeSettings(showFreeGaps = false, showNotes = false), settings.home)
     }
 

@@ -20,7 +20,8 @@ import com.syncro.domain.repository.AccountDataRepository
 import com.syncro.domain.repository.BudgetRepository
 import com.syncro.domain.repository.ConnectivityRepository
 import com.syncro.domain.repository.DailyFocusRepository
-import com.syncro.domain.repository.DailyQuoteRepository
+import com.syncro.domain.repository.RestTimerRepository
+import com.syncro.domain.model.RestTimer
 import com.syncro.domain.repository.SettingsRepository
 import com.syncro.domain.repository.EventRepository
 import com.syncro.domain.repository.GoogleSyncRepository
@@ -338,11 +339,11 @@ class FakeSavingsTargetRepository : SavingsTargetRepository {
     }
 }
 
-class FakeDailyQuoteRepository : DailyQuoteRepository {
-    override val hiddenOn = MutableStateFlow<LocalDate?>(null)
+class FakeRestTimerRepository : RestTimerRepository {
+    override val timer = MutableStateFlow<RestTimer?>(null)
 
-    override suspend fun hide(date: LocalDate) {
-        hiddenOn.value = date
+    override suspend fun set(timer: RestTimer?) {
+        this.timer.value = timer
     }
 }
 

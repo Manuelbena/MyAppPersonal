@@ -15,8 +15,8 @@ import com.syncro.presentation.components.SkeletonCircle
 import com.syncro.presentation.components.SkeletonLine
 
 /**
- * Inicio mientras carga: la cabecera, la tira de la semana y los bloques de Accesos rápidos y del
- * día (vistazo, tareas y unos eventos del timeline),
+ * Inicio mientras carga: la cabecera, la tira de la semana y el bloque del día (vistazo, tareas y
+ * unos eventos del timeline),
  * en gris y con el reflejo. Mismas medidas que lo real, para que al llegar
  * los datos nada se mueva de sitio.
  */
@@ -51,27 +51,6 @@ fun HomeSkeleton(modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(16.dp))
-
-        // Bloque "Accesos rápidos": cabecera y la fila de botones (cuadro de 52 dp y el nombre)
-        SkeletonSection(titleWidth = 170.dp) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                repeat(5) {
-                    Column(
-                        modifier = Modifier.width(76.dp).padding(vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        SkeletonBlock(Modifier.size(52.dp), RoundedCornerShape(18.dp))
-                        Spacer(Modifier.height(6.dp))
-                        SkeletonLine(width = 44.dp, height = 12.dp)
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(28.dp))
 
         // Bloque del día: dos filas "de un vistazo", la lista de tareas y unos eventos del timeline
         SkeletonSection(titleWidth = 70.dp) {

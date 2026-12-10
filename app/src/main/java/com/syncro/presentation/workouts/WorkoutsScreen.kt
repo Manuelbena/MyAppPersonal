@@ -88,6 +88,7 @@ fun WorkoutsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val finished by viewModel.finished.collectAsState()
+    val rest by viewModel.rest.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     var page by remember { mutableStateOf<WorkoutsPage>(WorkoutsPage.List) }
     // Si ya hay uno en curso, se entra directamente a él (una vez: luego se puede volver a la lista)
@@ -159,7 +160,11 @@ fun WorkoutsScreen(
                         onEdit = viewModel::edit,
                         onAddExercises = { addingToSession = true },
                         onFinish = viewModel::finish,
-                        onDiscard = viewModel::discard
+                        onDiscard = viewModel::discard,
+                        rest = rest,
+                        onStartRest = viewModel::startRest,
+                        onAdjustRest = viewModel::adjustRest,
+                        onSkipRest = viewModel::skipRest
                     )
                 }
                 is WorkoutsPage.Editor -> RoutineEditorContent(

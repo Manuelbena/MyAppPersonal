@@ -488,7 +488,7 @@ fun AssistantStep(
         ToggleRow("⚠️", "Solapes y días a tope", "Te aviso si se te pisan eventos o vas muy cargado", assistant.dayLoadEnabled, accent) { on ->
             onAssistantChange { it.copy(dayLoadEnabled = on) }
         }
-        ToggleRow("💬", "Frase del día", "Una frase para arrancar el día en Inicio", assistant.dailyQuoteEnabled, accent) { on ->
+        ToggleRow("💬", "Frase del día", "Una frase para arrancar el día en el chat", assistant.dailyQuoteEnabled, accent) { on ->
             onAssistantChange { it.copy(dailyQuoteEnabled = on) }
         }
     }
