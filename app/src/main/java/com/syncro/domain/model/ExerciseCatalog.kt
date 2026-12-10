@@ -56,7 +56,7 @@ fun exerciseSuggestions(query: String, used: Collection<String>): List<String> {
     return if (needle.isEmpty()) all else all.filter { needle in stripAccents(it.lowercase()) }
 }
 
-private fun stripAccents(text: String): String =
+internal fun stripAccents(text: String): String =
     java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
 
 /**

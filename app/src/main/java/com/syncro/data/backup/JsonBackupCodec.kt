@@ -18,6 +18,8 @@ import com.syncro.domain.model.WorkoutSession
 import com.syncro.domain.model.WorkoutSet
 import com.syncro.domain.model.DEFAULT_REST_SECONDS
 import com.syncro.domain.model.MAX_REPS
+import com.syncro.domain.model.MAX_CARDIO_SECONDS
+import com.syncro.domain.model.MAX_METERS
 import com.syncro.domain.model.MAX_WEIGHT_GRAMS
 import com.syncro.domain.repository.BackupCodec
 import org.json.JSONArray
@@ -199,6 +201,8 @@ class JsonBackupCodec @Inject constructor() : BackupCodec {
             JSONObject()
                 .put("weightGrams", set.weightGrams ?: JSONObject.NULL)
                 .put("reps", set.reps ?: JSONObject.NULL)
+                .put("seconds", set.seconds ?: JSONObject.NULL)
+                .put("meters", set.meters ?: JSONObject.NULL)
                 .put("done", set.done)
         }))
 
@@ -212,7 +216,10 @@ class JsonBackupCodec @Inject constructor() : BackupCodec {
                 // Un número imposible se pierde (la serie queda vacía), no la copia entera
                 weightGrams = if (set.isNull("weightGrams")) null else set.optInt("weightGrams", -1).takeIf { it in 0..MAX_WEIGHT_GRAMS },
                 reps = if (set.isNull("reps")) null else set.optInt("reps", -1).takeIf { it in 0..MAX_REPS },
-                done = set.optBoolean("done")
+                done = set.optBoolean("done"),
+                // Copias anteriores al cardio no los traen: quedan vacíos
+                seconds = if (!set.has("seconds") || set.isNull("seconds")) null else set.optInt("seconds", -1).takeIf { it in 0..MAX_CARDIO_SECONDS },
+                meters = if (!set.has("meters") || set.isNull("meters")) null else set.optInt("meters", -1).takeIf { it in 0..MAX_METERS }
             )
         }
     )

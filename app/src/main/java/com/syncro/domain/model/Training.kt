@@ -14,12 +14,28 @@ import java.time.LocalDateTime
  * Los pesos van en gramos (Int) para no arrastrar decimales: 62,5 kg = 62 500 g.
  */
 
-/** Una serie: kg (en gramos) y repeticiones, vacíos hasta que se apuntan, y si ya está hecha. */
+/**
+ * Una serie: kg (en gramos) y repeticiones, vacíos hasta que se apuntan, y si ya está hecha. En el
+ * cardio (cinta, bici…) se apuntan en su lugar el tiempo ([seconds]) y la distancia ([meters]).
+ */
 data class WorkoutSet(
     val weightGrams: Int? = null,
     val reps: Int? = null,
-    val done: Boolean = false
+    val done: Boolean = false,
+    val seconds: Int? = null,
+    val meters: Int? = null
 ) {
+    /** Lo que no está apuntado se toma de [last] (lo de la última vez); [done] no cambia. */
+    fun filledFrom(last: WorkoutSet?): WorkoutSet = if (last == null) this else copy(
+        weightGrams = weightGrams ?: last.weightGrams,
+        reps = reps ?: last.reps,
+        seconds = seconds ?: last.seconds,
+        meters = meters ?: last.meters
+    )
+
+    /** Sin nada apuntado (ni kg, ni repeticiones, ni tiempo, ni distancia). */
+    val isBlank: Boolean get() = weightGrams == null && reps == null && seconds == null && meters == null
+
     /** Kilos movidos en la serie (peso × repeticiones), en gramos; 0 sin peso o sin repeticiones. */
     val volumeGrams: Long get() = (weightGrams ?: 0).toLong() * (reps ?: 0)
 }
@@ -61,6 +77,8 @@ data class WorkoutSession(
     val doneSetCount: Int get() = exercises.sumOf { it.doneSets.size }
     /** Kilos movidos en las series hechas, en gramos. */
     val volumeGrams: Long get() = exercises.sumOf { exercise -> exercise.doneSets.sumOf { it.volumeGrams } }
+    /** Metros hechos en las series de cardio. */
+    val doneMeters: Int get() = exercises.sumOf { exercise -> exercise.doneSets.sumOf { it.meters ?: 0 } }
     fun duration(now: LocalDateTime): Duration = Duration.between(startedAt, finishedAt ?: now).coerceAtLeast(Duration.ZERO)
 }
 
@@ -71,6 +89,9 @@ val REST_OPTIONS_SECONDS = listOf(0, 30, 60, 90, 120, 150, 180, 240, 300)
 const val MAX_WEIGHT_GRAMS = 1_000_000
 const val MAX_REPS = 999
 const val MAX_SETS = 20
+/** Cardio: hasta 10 horas y 300 km por serie. */
+const val MAX_CARDIO_SECONDS = 10 * 3600
+const val MAX_METERS = 300_000
 
 class InvalidWorkoutException(message: String) : IllegalArgumentException(message)
 
@@ -138,11 +159,7 @@ fun sessionFromRoutine(
             id = newId(),
             sets = exercise.sets.mapIndexed { index, set ->
                 val before = last.getOrNull(index)
-                WorkoutSet(
-                    weightGrams = set.weightGrams ?: before?.weightGrams,
-                    reps = set.reps ?: before?.reps,
-                    done = false
-                )
+                set.filledFrom(before).copy(done = false)
             }
         )
     }
@@ -166,6 +183,22 @@ fun routineUpdatedFrom(routine: WorkoutRoutine, session: WorkoutSession): Workou
 /** Las series en las que cambió algo respecto a la rutina (para ofrecer actualizarla al terminar). */
 fun differsFromRoutine(routine: WorkoutRoutine, session: WorkoutSession): Boolean =
     routineUpdatedFrom(routine, session) != routine
+
+/**
+ * Si el ejercicio es de cardio (cinta, bici estática, elíptica, remo, comba, correr…): se apunta
+ * tiempo y distancia en vez de kg y repeticiones. Por nombre, sin tildes ni mayúsculas.
+ */
+fun isCardioExercise(name: String): Boolean {
+    val key = stripAccents(exerciseKey(name))
+    if (key.isEmpty()) return false
+    return key in CARDIO_CATALOG || key.split(Regex("[^a-z]+")).any { it in CARDIO_WORDS }
+}
+
+private val CARDIO_CATALOG: Set<String> by lazy {
+    EXERCISE_CATALOG.filter { it.muscle == MuscleGroup.CARDIO }.map { stripAccents(exerciseKey(it.name)) }.toSet()
+}
+
+private val CARDIO_WORDS = setOf("cinta", "correr", "carrera", "running", "trotar", "bici", "bicicleta", "eliptica", "comba", "cardio", "caminar", "andar", "spinning")
 
 // region Texto de pesos
 
@@ -194,3 +227,52 @@ fun formatVolume(grams: Long): String {
 }
 
 // endregion
+
+// region Texto de cardio
+
+/** "5", "5,2", "10,25": km con coma, como los kg (los metros van como los gramos). */
+fun formatKm(meters: Int): String = formatKg(meters)
+
+/** "5,2" / "5.2" → metros; null si no es una distancia válida. */
+fun parseKm(text: String): Int? = parseKg(text)?.takeIf { it <= MAX_METERS }
+
+/** "30 min", "1 h 05 min", "45 s": el tiempo de una serie de cardio. */
+fun formatCardioTime(seconds: Int): String {
+    val minutes = seconds / 60
+    return when {
+        seconds < 60 -> "$seconds s"
+        minutes < 60 -> if (seconds % 60 == 0) "$minutes min" else "$minutes:${"%02d".format(seconds % 60)} min"
+        else -> "${minutes / 60} h ${"%02d".format(minutes % 60)} min"
+    }
+}
+
+/**
+ * Una serie en texto: "30 min · 5 km" en el cardio, "60 kg × 8", "60 kg" o "× 8" con pesas; vacío
+ * si no hay nada apuntado.
+ */
+fun WorkoutSet.targetText(): String {
+    if (seconds != null || meters != null) {
+        return listOfNotNull(
+            seconds?.takeIf { it > 0 }?.let(::formatCardioTime),
+            meters?.takeIf { it > 0 }?.let { "${formatKm(it)} km" }
+        ).joinToString(" · ")
+    }
+    return when {
+        weightGrams != null && weightGrams > 0 && reps != null -> "${formatKg(weightGrams)} kg × $reps"
+        weightGrams != null && weightGrams > 0 -> "${formatKg(weightGrams)} kg"
+        reps != null -> "× $reps"
+        else -> ""
+    }
+}
+
+// endregion
+
+/**
+ * "6 series · 2.400 kg · 5 km": lo hecho en un entreno. El volumen solo con pesas y los km solo con
+ * cardio, para que una sesión de cinta no diga "0 kg".
+ */
+fun WorkoutSession.totalsText(): String = listOfNotNull(
+    if (doneSetCount == 1) "1 serie" else "$doneSetCount series",
+    volumeGrams.takeIf { it > 0 }?.let(::formatVolume),
+    doneMeters.takeIf { it > 0 }?.let { "${formatKm(it)} km" }
+).joinToString(" · ")

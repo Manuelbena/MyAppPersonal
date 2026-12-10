@@ -96,7 +96,7 @@ fun WorkoutExercise.toggleSet(setIndex: Int, previous: List<WorkoutSet>?): Worko
             j != setIndex -> s
             s.done -> s.copy(done = false)
             // Sin escribir nada, vale lo de la última vez
-            else -> s.copy(weightGrams = s.weightGrams ?: last?.weightGrams, reps = s.reps ?: last?.reps, done = true)
+            else -> s.filledFrom(last).copy(done = true)
         }
     })
 }

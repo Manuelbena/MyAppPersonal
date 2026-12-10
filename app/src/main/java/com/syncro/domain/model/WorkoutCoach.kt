@@ -51,10 +51,14 @@ data class CoachSet(
     /** Ninguna serie de este ejercicio hecha aún: es un cambio de ejercicio. */
     val startsExercise: Boolean,
     /** No queda ninguna otra serie de este ejercicio después de esta. */
-    val lastOfExercise: Boolean
+    val lastOfExercise: Boolean,
+    /** Cardio (cinta, bici…): tiempo y distancia en vez de kg y repeticiones. */
+    val seconds: Int? = null,
+    val meters: Int? = null,
+    val isCardio: Boolean = false
 ) {
-    /** "60 kg × 8", "60 kg", "× 8" o vacío. */
-    val target: String get() = setTargetText(weightGrams, reps)
+    /** "60 kg × 8", "60 kg", "× 8", "30 min · 5 km" o vacío. */
+    val target: String get() = WorkoutSet(weightGrams, reps, seconds = seconds, meters = meters).targetText()
 }
 
 /** Lo que el coach enseña ahora. */
@@ -73,12 +77,7 @@ sealed interface CoachStep {
 }
 
 /** "60 kg × 8", "60 kg", "× 8" o "" (sin nada apuntado). */
-fun setTargetText(weightGrams: Int?, reps: Int?): String = when {
-    weightGrams != null && weightGrams > 0 && reps != null -> "${formatKg(weightGrams)} kg × $reps"
-    weightGrams != null && weightGrams > 0 -> "${formatKg(weightGrams)} kg"
-    reps != null -> "× $reps"
-    else -> ""
-}
+fun setTargetText(weightGrams: Int?, reps: Int?): String = WorkoutSet(weightGrams, reps).targetText()
 
 /** Las series sin hacer, en el orden en que se hacen: ejercicio a ejercicio, serie a serie. */
 fun WorkoutSession.pendingSets(): List<SetRef> =
@@ -114,6 +113,9 @@ private fun WorkoutSession.coachSet(ref: SetRef, previous: Map<String, List<Work
         setCount = exercise.sets.size,
         weightGrams = set.weightGrams ?: last?.weightGrams,
         reps = set.reps ?: last?.reps,
+        seconds = set.seconds ?: last?.seconds,
+        meters = set.meters ?: last?.meters,
+        isCardio = isCardioExercise(exercise.name),
         lastTime = last,
         startsExercise = exercise.sets.none { it.done },
         lastOfExercise = exercise.sets.withIndex().none { (i, s) -> i > ref.setIndex && !s.done }
@@ -147,9 +149,12 @@ fun coachTip(step: CoachStep, session: WorkoutSession, now: Instant): String = w
             session.doneSetCount == 0 -> "¡Vamos! Calienta bien y empieza con ${set.exerciseName}."
             step.after == null -> "Última serie del entreno. ¡Dalo todo! 💪"
             set.startsExercise -> "Cambio de ejercicio: ${set.exerciseName}. Primera serie con buena técnica."
-            last?.reps != null && last.weightGrams == set.weightGrams && last.reps == set.reps ->
-                "La última vez: ${setTargetText(last.weightGrams, last.reps)}. ¿Una repetición más?"
+            set.isCardio && last != null && last.targetText().isNotBlank() && last.seconds == set.seconds && last.meters == set.meters ->
+                "La última vez: ${last.targetText()}. ¿Un poco más de ritmo?"
+            !set.isCardio && last?.reps != null && last.weightGrams == set.weightGrams && last.reps == set.reps ->
+                "La última vez: ${last.targetText()}. ¿Una repetición más?"
             set.lastOfExercise -> "Última de ${set.exerciseName}. Aprieta."
+            set.isCardio -> "Ritmo cómodo: que puedas hablar sin ahogarte."
             else -> "Controla la bajada y respira en cada repetición."
         }
     }

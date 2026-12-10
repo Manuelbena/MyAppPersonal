@@ -55,7 +55,7 @@ import com.syncro.domain.model.CoachStep
 import com.syncro.domain.model.RestTimer
 import com.syncro.domain.model.WorkoutCoach
 import com.syncro.domain.model.coachTip
-import com.syncro.domain.model.setTargetText
+import com.syncro.domain.model.targetText
 import com.syncro.domain.model.summary
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -412,7 +412,7 @@ private fun WorkPanel(step: CoachStep.Work, onCompleteSet: () -> Unit) {
         Text(set.target, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = WorkoutAccent)
     }
     set.lastTime?.let { last ->
-        setTargetText(last.weightGrams, last.reps).takeIf { it.isNotBlank() }?.let {
+        last.targetText().takeIf { it.isNotBlank() }?.let {
             Text("La última vez: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

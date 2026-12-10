@@ -3,7 +3,7 @@ package com.syncro.presentation.workouts
 import com.syncro.domain.model.WorkoutExercise
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSet
-import com.syncro.domain.model.formatKg
+import com.syncro.domain.model.targetText
 import java.time.Duration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -13,13 +13,8 @@ import java.util.Locale
 
 private val SPANISH = Locale("es", "ES")
 
-/** "60 kg × 8", "× 12" (sin peso), "60 kg" (sin repeticiones) o "—". */
-internal fun setText(set: WorkoutSet): String = when {
-    set.weightGrams != null && set.reps != null -> "${formatKg(set.weightGrams)} kg × ${set.reps}"
-    set.reps != null -> "× ${set.reps}"
-    set.weightGrams != null -> "${formatKg(set.weightGrams)} kg"
-    else -> "—"
-}
+/** "60 kg × 8", "× 12" (sin peso), "60 kg" (sin repeticiones), "30 min · 5 km" (cardio) o "—". */
+internal fun setText(set: WorkoutSet): String = set.targetText().ifBlank { "—" }
 
 /** "12:05" bajo la hora, "1:02:05" desde la hora: el reloj del entreno en curso. */
 internal fun clockText(duration: Duration): String {

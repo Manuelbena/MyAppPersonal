@@ -8,7 +8,7 @@ import com.syncro.domain.model.WorkoutExercise
 import com.syncro.domain.model.WorkoutLinks
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSession
-import com.syncro.domain.model.formatVolume
+import com.syncro.domain.model.totalsText
 import com.syncro.domain.model.personalRecords
 import com.syncro.domain.model.toggleSet
 import com.syncro.domain.model.withExercise
@@ -118,7 +118,7 @@ class EventWorkoutsViewModel @Inject constructor(
             finishWorkout(workout.id)
                 .onSuccess { done ->
                     val records = personalRecords(done, history)
-                    val summary = "💪 Entreno guardado · ${done.doneSetCount} series · ${formatVolume(done.volumeGrams)}"
+                    val summary = "💪 Entreno guardado · ${done.totalsText()}"
                     _messages.send(if (records.isEmpty()) summary else "$summary · 🏆 Récord en ${records.joinToString()}")
                 }
                 .onFailure { _messages.send(it.message ?: "No se pudo terminar el entreno") }

@@ -56,7 +56,9 @@ import com.syncro.domain.model.WorkoutExercise
 import com.syncro.domain.model.WorkoutSet
 import com.syncro.domain.model.exerciseKey
 import com.syncro.domain.model.formatKg
-import com.syncro.domain.model.formatVolume
+import com.syncro.domain.model.formatKm
+import com.syncro.domain.model.targetText
+import com.syncro.domain.model.totalsText
 import com.syncro.domain.model.toggleSet
 import com.syncro.presentation.components.SubtaskProgress
 import com.syncro.presentation.theme.Emerald500
@@ -208,7 +210,7 @@ fun EventWorkoutSection(
 private fun workoutStatusText(workout: EventWorkout): String = when (workout.status) {
     EventWorkoutStatus.PLANNED -> "Toca una serie al hacerla y el entreno empieza solo"
     EventWorkoutStatus.IN_PROGRESS -> "Entreno en curso · completa el evento para terminarlo"
-    EventWorkoutStatus.DONE -> "Hecho · ${workout.doneSets} series · ${formatVolume(workout.session.volumeGrams)}"
+    EventWorkoutStatus.DONE -> "Hecho · ${workout.session.totalsText()}"
 }
 
 /** "60×8" (o lo de la última vez en gris si aún no se ha escrito nada): una serie que se marca con un toque. */
@@ -221,10 +223,13 @@ private fun SetChip(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    val weight = set.weightGrams ?: previous?.weightGrams
-    val reps = set.reps ?: previous?.reps
-    val typed = set.weightGrams != null || set.reps != null
+    val shown = set.filledFrom(previous)
+    val weight = shown.weightGrams
+    val reps = shown.reps
+    val typed = !set.isBlank
+    val cardio = shown.targetText().takeIf { shown.seconds != null || shown.meters != null }
     val text = when {
+        !cardio.isNullOrBlank() -> cardio
         weight != null && reps != null -> "${formatKg(weight)}×$reps"
         reps != null -> "×$reps"
         weight != null -> "${formatKg(weight)} kg"
@@ -232,6 +237,8 @@ private fun SetChip(
     }
     val spoken = buildString {
         append("Serie $number")
+        shown.seconds?.let { append(", ${it / 60} minutos") }
+        shown.meters?.let { append(", ${formatKm(it)} kilómetros") }
         if (weight != null) append(", ${formatKg(weight)} kilos")
         if (reps != null) append(", $reps repeticiones")
         append(if (set.done) ", hecha" else ", sin hacer")

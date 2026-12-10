@@ -1,6 +1,8 @@
 package com.syncro.domain.usecase
 
 import com.syncro.domain.model.InvalidWorkoutException
+import com.syncro.domain.model.MAX_CARDIO_SECONDS
+import com.syncro.domain.model.MAX_METERS
 import com.syncro.domain.model.MAX_REPS
 import com.syncro.domain.model.MAX_SETS
 import com.syncro.domain.model.MAX_WEIGHT_GRAMS
@@ -238,6 +240,8 @@ private fun cleanExercises(exercises: List<WorkoutExercise>, keepBlankNames: Boo
 private fun WorkoutSet.validate(): InvalidWorkoutException? = when {
     weightGrams != null && weightGrams !in 0..MAX_WEIGHT_GRAMS -> InvalidWorkoutException("Ese peso no es válido")
     reps != null && reps !in 0..MAX_REPS -> InvalidWorkoutException("Esas repeticiones no son válidas")
+    seconds != null && seconds !in 0..MAX_CARDIO_SECONDS -> InvalidWorkoutException("Ese tiempo no es válido")
+    meters != null && meters !in 0..MAX_METERS -> InvalidWorkoutException("Esa distancia no es válida")
     else -> null
 }
 

@@ -109,4 +109,29 @@ class WorkoutSessionContentTest {
         // Tras la última serie del entreno, 0: no hay descanso que esperar
         assertEquals(listOf(DEFAULT_REST_SECONDS, 0), restsStarted)
     }
+
+    @Test
+    fun `la cinta pide minutos y km en vez de kg y repeticiones`() {
+        session = session.copy(exercises = listOf(WorkoutExercise("c", "Cinta", listOf(WorkoutSet()))))
+        show(previous = mapOf(exerciseKey("Cinta") to listOf(WorkoutSet(seconds = 1800, meters = 5000, done = true))))
+
+        compose.onNodeWithText("MIN").assertIsDisplayed()
+        compose.onNodeWithText("KM").assertIsDisplayed()
+        compose.onNodeWithText("30 min · 5 km").assertIsDisplayed()
+
+        compose.onNodeWithText("30").performTextReplacement("25")
+        compose.onNodeWithText("5").performTextReplacement("4,2")
+
+        assertEquals(WorkoutSet(seconds = 1500, meters = 4200), session.exercises.single().sets.single())
+    }
+
+    @Test
+    fun `marcar la cinta sin escribir nada toma el tiempo y los km de la ultima vez`() {
+        session = session.copy(exercises = listOf(WorkoutExercise("c", "Cinta", listOf(WorkoutSet()))))
+        show(previous = mapOf(exerciseKey("Cinta") to listOf(WorkoutSet(seconds = 1800, meters = 5000, done = true))))
+
+        compose.onNodeWithContentDescription("Marcar serie 1").performClick()
+
+        assertEquals(WorkoutSet(seconds = 1800, meters = 5000, done = true), session.exercises.single().sets.single())
+    }
 }

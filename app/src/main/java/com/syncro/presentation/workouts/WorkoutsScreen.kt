@@ -61,6 +61,7 @@ import com.syncro.domain.model.RoutineTemplate
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSession
 import com.syncro.domain.model.formatVolume
+import com.syncro.domain.model.formatKm
 import com.syncro.presentation.components.ShimmerHost
 import com.syncro.presentation.components.SkeletonBlock
 import com.syncro.presentation.components.SkeletonLine
@@ -225,11 +226,12 @@ fun WorkoutsScreen(
     }
 }
 
-/** "52 min · 8.400 kg · 16 series". */
+/** "52 min · 8.400 kg · 16 series" (o "30 min · 5 km · 1 serie" con cardio). */
 internal fun workoutStats(session: WorkoutSession, now: LocalDateTime = LocalDateTime.now()): String =
-    listOf(
+    listOfNotNull(
         durationText(session.duration(now)),
-        formatVolume(session.volumeGrams),
+        session.volumeGrams.takeIf { it > 0 || session.doneMeters == 0 }?.let(::formatVolume),
+        session.doneMeters.takeIf { it > 0 }?.let { "${formatKm(it)} km" },
         if (session.doneSetCount == 1) "1 serie" else "${session.doneSetCount} series"
     ).joinToString(" · ")
 

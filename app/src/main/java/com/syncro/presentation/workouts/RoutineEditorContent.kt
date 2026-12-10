@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.syncro.domain.model.WorkoutExercise
 import com.syncro.domain.model.WorkoutRoutine
 import com.syncro.domain.model.WorkoutSet
+import com.syncro.domain.model.isCardioExercise
 import com.syncro.presentation.components.SyncroIconButton
 import java.util.UUID
 
@@ -170,9 +171,12 @@ internal fun RoutineEditorContent(
     }
 }
 
-/** Un ejercicio nuevo en una rutina: 3 series de 10, sin kg (se ponen al entrenar o aquí). */
+/**
+ * Un ejercicio nuevo en una rutina: 3 series de 10, sin kg (se ponen al entrenar o aquí). El cardio
+ * (cinta, bici…) empieza con una sola serie vacía, de tiempo y km.
+ */
 internal fun newRoutineExercise(name: String) = WorkoutExercise(
     id = UUID.randomUUID().toString(),
     name = name,
-    sets = List(3) { WorkoutSet(reps = 10) }
+    sets = if (isCardioExercise(name)) listOf(WorkoutSet()) else List(3) { WorkoutSet(reps = 10) }
 )

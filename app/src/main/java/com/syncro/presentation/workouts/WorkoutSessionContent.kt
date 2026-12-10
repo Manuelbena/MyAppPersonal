@@ -50,7 +50,10 @@ import com.syncro.domain.model.WorkoutSession
 import com.syncro.domain.model.WorkoutSet
 import com.syncro.domain.model.differsFromRoutine
 import com.syncro.domain.model.exerciseKey
+import com.syncro.domain.model.isCardioExercise
 import com.syncro.domain.model.formatVolume
+import com.syncro.domain.model.formatKm
+import com.syncro.domain.model.totalsText
 import com.syncro.domain.model.RestTimer
 import com.syncro.domain.model.SetRef
 import com.syncro.domain.model.coachStep
@@ -104,7 +107,7 @@ internal fun WorkoutSessionContent(
                     j != setIndex -> s
                     s.done -> s.copy(done = false)
                     // Sin escribir nada, vale lo de la última vez (lo que se ve en gris)
-                    else -> s.copy(weightGrams = s.weightGrams ?: last?.weightGrams, reps = s.reps ?: last?.reps, done = true)
+                    else -> s.filledFrom(last).copy(done = true)
                 }
             })
         }
@@ -142,7 +145,8 @@ internal fun WorkoutSessionContent(
                     .padding(horizontal = 24.dp, vertical = 4.dp)
             ) {
                 Stat("Duración") { ElapsedClock(session.startedAt) }
-                Stat("Volumen") { StatValue(formatVolume(session.volumeGrams)) }
+                if (session.volumeGrams == 0L && session.doneMeters > 0) Stat("Distancia") { StatValue("${formatKm(session.doneMeters)} km") }
+                else Stat("Volumen") { StatValue(formatVolume(session.volumeGrams)) }
                 Stat("Series") { StatValue("${session.doneSetCount}") }
             }
             Spacer(Modifier.height(8.dp))
@@ -215,7 +219,7 @@ internal fun WorkoutSessionContent(
             title = { Text("¿Terminar el entreno?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${session.doneSetCount} series hechas · ${formatVolume(session.volumeGrams)}")
+                    Text(session.totalsText())
                     if (pending > 0) {
                         Text(
                             if (pending == 1) "La serie sin marcar no se guarda." else "Las $pending series sin marcar no se guardan.",
@@ -259,10 +263,14 @@ internal fun WorkoutSessionContent(
     }
 }
 
-/** Un ejercicio nuevo en el entreno: tres series, con lo de la última vez si ya lo hizo. */
+/** Un ejercicio nuevo en el entreno: tres series (una en el cardio), con lo de la última vez si ya lo hizo. */
 internal fun newSessionExercise(name: String, previous: Map<String, List<WorkoutSet>>): WorkoutExercise {
     val last = previous[exerciseKey(name)].orEmpty()
-    val sets = if (last.isNotEmpty()) last.map { it.copy(done = false) } else List(3) { WorkoutSet() }
+    val sets = when {
+        last.isNotEmpty() -> last.map { it.copy(done = false) }
+        isCardioExercise(name) -> listOf(WorkoutSet())
+        else -> List(3) { WorkoutSet() }
+    }
     return WorkoutExercise(id = UUID.randomUUID().toString(), name = name, sets = sets)
 }
 

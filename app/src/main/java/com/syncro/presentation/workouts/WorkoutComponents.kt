@@ -58,6 +58,10 @@ import com.syncro.domain.model.REST_OPTIONS_SECONDS
 import com.syncro.domain.model.WorkoutExercise
 import com.syncro.domain.model.WorkoutSet
 import com.syncro.domain.model.formatKg
+import com.syncro.domain.model.formatKm
+import com.syncro.domain.model.isCardioExercise
+import com.syncro.domain.model.parseKm
+import com.syncro.domain.model.MAX_CARDIO_SECONDS
 import com.syncro.domain.model.parseKg
 import com.syncro.presentation.theme.Emerald500
 import com.syncro.presentation.theme.Pink500
@@ -81,6 +85,7 @@ internal fun ExerciseCard(
     onToggleDone: ((setIndex: Int) -> Unit)? = null
 ) {
     val inSession = onToggleDone != null
+    val cardio = isCardioExercise(exercise.name)
     var menu by remember { mutableStateOf(false) }
     var pickRest by remember { mutableStateOf(false) }
 
@@ -134,13 +139,14 @@ internal fun ExerciseCard(
             }
             Spacer(Modifier.height(8.dp))
 
-            SetTableHeader(inSession)
+            SetTableHeader(inSession, cardio)
             exercise.sets.forEachIndexed { index, set ->
                 SetRow(
                     number = index + 1,
                     set = set,
                     previous = previous?.getOrNull(index),
                     inSession = inSession,
+                    cardio = cardio,
                     onChange = { changed -> onChange(exercise.copy(sets = exercise.sets.toMutableList().also { it[index] = changed })) },
                     onRemove = { onChange(exercise.copy(sets = exercise.sets.toMutableList().also { it.removeAt(index) })) },
                     onToggleDone = { onToggleDone?.invoke(index) }
@@ -148,9 +154,9 @@ internal fun ExerciseCard(
             }
             TextButton(
                 onClick = {
-                    // La serie nueva copia la última (lo normal es repetir peso y repeticiones)
+                    // La serie nueva copia la última (lo normal es repetir peso y repeticiones, o tiempo y km)
                     val last = exercise.sets.lastOrNull()
-                    onChange(exercise.copy(sets = exercise.sets + WorkoutSet(last?.weightGrams, last?.reps)))
+                    onChange(exercise.copy(sets = exercise.sets + (last?.copy(done = false) ?: WorkoutSet())))
                 },
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -179,7 +185,7 @@ private val RepsColumn = 60.dp
 private val CheckColumn = 44.dp
 
 @Composable
-private fun SetTableHeader(inSession: Boolean) {
+private fun SetTableHeader(inSession: Boolean, cardio: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -187,8 +193,8 @@ private fun SetTableHeader(inSession: Boolean) {
     ) {
         HeaderText("SERIE", Modifier.width(NumberColumn))
         HeaderText(if (inSession) "ANTERIOR" else "", Modifier.weight(1f), TextAlign.Start)
-        HeaderText("KG", Modifier.width(KgColumn))
-        HeaderText("REPS", Modifier.width(RepsColumn))
+        HeaderText(if (cardio) "MIN" else "KG", Modifier.width(KgColumn))
+        HeaderText(if (cardio) "KM" else "REPS", Modifier.width(RepsColumn))
         Spacer(Modifier.width(CheckColumn))
     }
 }
@@ -211,6 +217,7 @@ private fun SetRow(
     set: WorkoutSet,
     previous: WorkoutSet?,
     inSession: Boolean,
+    cardio: Boolean,
     onChange: (WorkoutSet) -> Unit,
     onRemove: () -> Unit,
     onToggleDone: () -> Unit
@@ -257,18 +264,33 @@ private fun SetRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        KgCell(
-            grams = set.weightGrams,
-            placeholder = previous?.weightGrams?.let(::formatKg) ?: "0",
-            onChange = { onChange(set.copy(weightGrams = it)) },
-            modifier = Modifier.width(KgColumn)
-        )
-        RepsCell(
-            reps = set.reps,
-            placeholder = previous?.reps?.toString() ?: "0",
-            onChange = { onChange(set.copy(reps = it)) },
-            modifier = Modifier.width(RepsColumn)
-        )
+        if (cardio) {
+            MinutesCell(
+                seconds = set.seconds,
+                placeholder = previous?.seconds?.let { (it / 60).toString() } ?: "0",
+                onChange = { onChange(set.copy(seconds = it)) },
+                modifier = Modifier.width(KgColumn)
+            )
+            KmCell(
+                meters = set.meters,
+                placeholder = previous?.meters?.let(::formatKm) ?: "0",
+                onChange = { onChange(set.copy(meters = it)) },
+                modifier = Modifier.width(RepsColumn)
+            )
+        } else {
+            KgCell(
+                grams = set.weightGrams,
+                placeholder = previous?.weightGrams?.let(::formatKg) ?: "0",
+                onChange = { onChange(set.copy(weightGrams = it)) },
+                modifier = Modifier.width(KgColumn)
+            )
+            RepsCell(
+                reps = set.reps,
+                placeholder = previous?.reps?.toString() ?: "0",
+                onChange = { onChange(set.copy(reps = it)) },
+                modifier = Modifier.width(RepsColumn)
+            )
+        }
         Box(Modifier.width(CheckColumn), contentAlignment = Alignment.Center) {
             if (inSession) {
                 val label = if (set.done) "Serie $number hecha" else "Marcar serie $number"
@@ -315,6 +337,48 @@ private fun KgCell(grams: Int?, placeholder: String, onChange: (Int?) -> Unit, m
             if (typed.length <= 8 && typed.all { it.isDigit() || it == ',' || it == '.' }) {
                 text = typed
                 onChange(parseKg(typed))
+            }
+        },
+        modifier = modifier
+    )
+}
+
+/** Minutos de una serie de cardio (se guardan en segundos). */
+@Composable
+private fun MinutesCell(seconds: Int?, placeholder: String, onChange: (Int?) -> Unit, modifier: Modifier) {
+    var text by remember { mutableStateOf(seconds?.let { (it / 60).toString() }.orEmpty()) }
+    LaunchedEffect(seconds) {
+        if (text.toIntOrNull()?.times(60) != seconds) text = seconds?.let { (it / 60).toString() }.orEmpty()
+    }
+    NumberField(
+        value = text,
+        placeholder = placeholder,
+        keyboardType = KeyboardType.Number,
+        onValueChange = { typed ->
+            if (typed.length <= 3 && typed.all { it.isDigit() }) {
+                text = typed
+                onChange(typed.toIntOrNull()?.times(60)?.coerceAtMost(MAX_CARDIO_SECONDS))
+            }
+        },
+        modifier = modifier
+    )
+}
+
+/** Km de una serie de cardio, con coma como los kg ("5,2"). */
+@Composable
+private fun KmCell(meters: Int?, placeholder: String, onChange: (Int?) -> Unit, modifier: Modifier) {
+    var text by remember { mutableStateOf(meters?.let(::formatKm).orEmpty()) }
+    LaunchedEffect(meters) {
+        if (parseKm(text) != meters) text = meters?.let(::formatKm).orEmpty()
+    }
+    NumberField(
+        value = text,
+        placeholder = placeholder,
+        keyboardType = KeyboardType.Decimal,
+        onValueChange = { typed ->
+            if (typed.length <= 7 && typed.all { it.isDigit() || it == ',' || it == '.' }) {
+                text = typed
+                onChange(parseKm(typed))
             }
         },
         modifier = modifier
